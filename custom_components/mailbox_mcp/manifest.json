@@ -1,0 +1,11 @@
+{
+  "domain": "mailbox_mcp",
+  "name": "Mailbox MCP",
+  "version": "0.2.0",
+  "config_flow": true,
+  "dependencies": ["mcp_server"],
+  "codeowners": [],
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "requirements": []
+}

@@ -1,0 +1,35 @@
+name: Mailbox MCP
+version: 0.2.0
+slug: mailbox_mcp
+url: https://github.com/mintert91/MailMCP/tree/main/mailbox_mcp
+description: E-Mails über MCP suchen, lesen, entwerfen und senden
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+init: false
+ports:
+  8000/tcp: null
+ports_description:
+  8000/tcp: Optionaler lokaler MCP-Port; für HA/OAuth nicht erforderlich
+options:
+  email: ""
+  password: ""
+  api_token: ""
+  imap_host: imap.mailbox.org
+  imap_port: 993
+  smtp_host: smtp.mailbox.org
+  smtp_port: 465
+  sent_folder: Sent
+  enable_send: true
+schema:
+  email: email
+  password: password
+  api_token: password
+  imap_host: str
+  imap_port: port
+  smtp_host: str
+  smtp_port: port
+  sent_folder: str
+  enable_send: bool

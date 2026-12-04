@@ -1,0 +1,32 @@
+{
+  "title": "Mailbox MCP",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Mailbox MCP",
+        "description": "Internal credentials protect the add-on connection only. External access uses Home Assistant OAuth.",
+        "data": {
+          "backend_url": "Internal add-on MCP URL",
+          "api_token": "Internal add-on token (api_token)"
+        }
+      },
+      "reconfigure": {
+        "title": "Connect Mailbox MCP",
+        "description": "Internal credentials protect the add-on connection only. External access uses Home Assistant OAuth.",
+        "data": {
+          "backend_url": "Internal add-on MCP URL",
+          "api_token": "Internal add-on token (api_token)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The add-on rejected the token.",
+      "invalid_config": "Invalid URL or token. Use at least 32 token characters.",
+      "cannot_connect": "Cannot connect to the add-on or required mail tools are missing."
+    },
+    "abort": {
+      "already_configured": "Mailbox MCP is already configured.",
+      "reconfigure_successful": "Configuration updated."
+    }
+  }
+}
