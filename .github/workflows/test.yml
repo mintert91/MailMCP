@@ -50,9 +50,20 @@ jobs:
           python-version: '3.14'
       - run: pip install pip-audit
       - run: pip-audit -r requirements-ci.txt
+  license-compliance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Check direct and transitive integration dependency licenses
+        run: python scripts/check_licenses.py
   release:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [test, hassfest, hacs, security]
+    needs: [test, hassfest, hacs, security, license-compliance]
     runs-on: ubuntu-latest
     concurrency:
       group: release-main

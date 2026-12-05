@@ -25,3 +25,16 @@ authentication requirements and service policies are independent of this
 software license.
 
 Mail MCP is not affiliated with Home Assistant, mailbox.org or other mail providers.
+
+## Automated license policy
+
+CI resolves all Python runtime requirements declared in the integration manifest,
+including their transitive dependencies, on the Linux/Python CI target. It checks
+wheel metadata against a conservative allowlist of SPDX identifiers. Unknown,
+ambiguous or non-allowlisted licenses (including any non-allowlisted branch of an
+SPDX OR expression) fail the check. Legacy metadata must explicitly identify an
+approved license. Packages without compatible wheels also fail closed. Review
+upstream license evidence before changing the policy; passing this check is not
+proof of compliance with all notice and redistribution obligations. The separately
+installed Home Assistant host and CI tooling are outside this integration-owned
+runtime dependency check. Their own licenses remain applicable.
