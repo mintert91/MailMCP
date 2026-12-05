@@ -78,7 +78,7 @@ Trash, or change their read/unread state. New mailbox-changing permissions
 are off by default. Existing sending preferences are preserved until you
 explicitly change them in Configure.
 
-Moving messages is available when enabled for the account. Read/unread operations are tracked separately in #8 and are not implemented yet.
+Moving, Trash and read/unread actions are available when independently enabled for the account.
 Permission changes are saved in Home Assistant options and reload only the
 selected account. No passwords, app passwords, server addresses or account IDs
 need to be re-entered, and saving options performs no login check. Read/search
@@ -97,7 +97,7 @@ rejected before any mutation; no COPY/STORE/EXPUNGE fallback is performed.
 Other messages marked for deletion are never expunged by this operation.
 Search the destination again to obtain its new message UID.
 If completion is unknown or unconfirmed, inspect both folders before deciding
-what to do; the operation never automatically retries. Read-status actions remain planned separately.
+what to do; the operation never automatically retries.
 
 ### Moving messages to Trash
 
@@ -110,3 +110,13 @@ The operation uses the same UID MOVE safety rules and requires server MOVE
 support. It never permanently deletes, empties Trash, or expunges unrelated
 messages. Messages already in the resolved Trash folder are rejected. Normal
 server retention rules still apply to mail in Trash.
+
+### Marking messages read or unread
+
+Enable **Allow marking mail as read or unread** under the account's Configure page.
+Call `mark_mail_read` with `account_id`, source `folder`, `uid`, `uidvalidity` and
+`read` (`true` for read, `false` for unread). The operation adds or removes only
+`\Seen` using UID STORE; other flags stay unchanged. Repeating the desired state
+is idempotent. A follow-up flags fetch confirms the result (`updated` and `read`)
+or reports `unconfirmed`/`unknown`; no automatic retry is performed. Search and
+normal reading still leave read/unread status unchanged.

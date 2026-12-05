@@ -24,7 +24,7 @@ class MailboxTool(llm.Tool):
         self.parameters = vol.Schema(parameters if operation == "list_accounts" else {vol.Required("account_id"): str, **parameters})
         self.annotations = llm.ToolAnnotations(
             read_only=read_only, destructive=(operation in ("send_draft", "move_mail", "trash_mail")),
-            idempotent=read_only or operation == "send_draft",
+            idempotent=read_only or operation in ("send_draft", "mark_mail_read"),
             open_world=operation != "create_draft")
 
     async def async_call(self, hass, tool_input, llm_context):
@@ -68,6 +68,10 @@ def make_tools(client):
         MailboxTool(client, "trash_mail", "Move one mail to the account's Trash ONLY on user instruction. Requires separate Trash permission, not general move permission. Never permanently deletes or empties Trash. Pass source UID and UIDVALIDITY. Inspect both folders for unknown/unconfirmed completion; never automatically retry.", {
             vol.Required("uid"): str, vol.Required("uidvalidity"): str,
             vol.Required("folder"): str,
+        }),
+        MailboxTool(client, "mark_mail_read", "Set a mail's read/unread state ONLY on user instruction. Requires the account's read-status permission. Changes only Seen and preserves other flags. read=true marks read; false marks unread. Repeating the same state is idempotent. Inspect the returned status; unknown/unconfirmed results require checking current state, not automatic retries.", {
+            vol.Required("uid"): str, vol.Required("uidvalidity"): str,
+            vol.Required("folder"): str, vol.Required("read"): bool,
         }),
         MailboxTool(client, "create_draft", "Prepare a text email without sending. Show all recipients, subject and full body to the user before sending.", {
             vol.Required("to"): [str], vol.Required("subject"): str, vol.Required("body"): str,
