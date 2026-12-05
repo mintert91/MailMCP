@@ -55,3 +55,8 @@ Transport uses verified TLS. Search filters currently support ASCII only; mail b
 Run `python -m unittest discover -s tests -v`. Real Home Assistant contract tests require the corresponding Core version. Live mailbox and Nabu Casa validation is still required.
 
 Previous versions used a separate add-on; stop it and reconfigure the integration when migrating. Drafts from the old add-on are not imported.
+
+## License
+
+Mail MCP is licensed under the [Apache License, Version 2.0](LICENSE).
+See [Third-party licenses](THIRD_PARTY_LICENSES.md) for the runtime dependencies and their licensing information.
