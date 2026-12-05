@@ -1,15 +1,15 @@
 {
   "domain": "mailbox_mcp",
   "name": "Mail MCP",
-  "version": "0.4.0",
+  "codeowners": [],
   "config_flow": true,
   "dependencies": [
     "mcp_server"
   ],
-  "codeowners": [],
+  "documentation": "https://github.com/mintert91/MailMCP",
   "integration_type": "service",
   "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/mintert91/MailMCP/issues",
   "requirements": [],
-  "documentation": "https://github.com/mintert91/MailMCP",
-  "issue_tracker": "https://github.com/mintert91/MailMCP/issues"
+  "version": "0.4.0"
 }
