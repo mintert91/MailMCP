@@ -257,6 +257,48 @@ def build_tools(cfg, draft_path):
             raise ValueError("Nachricht liegt bereits im Papierkorb; endgültiges Löschen ist nicht erlaubt")
         return move_message(uid, uidvalidity, folder, destination)
 
+    def mark_mail_read(uid: str, uidvalidity: str, folder: str, read: bool) -> dict:
+        """Set or clear only Seen for one message; repeat requests are idempotent."""
+        if cfg.get("enable_mark_read") is not True:
+            raise ValueError("Ändern des Gelesen-Status ist deaktiviert")
+        if type(read) is not bool:
+            raise ValueError("read muss true oder false sein")
+        for value in (uid, uidvalidity):
+            if not re.fullmatch(r"[1-9][0-9]{0,9}", value) or int(value) > 4294967295:
+                raise ValueError("Ungültige UID oder UIDVALIDITY")
+        if not folder:
+            raise ValueError("Quellordner erforderlich")
+        quoted(folder)
+        folder.encode("ascii")
+        result = {"uid": uid, "uidvalidity": uidvalidity, "folder": folder,
+                  "requested_read": read, "retry": False}
+        with mailbox(cfg, folder, readonly=False) as client:
+            validity = client.response("UIDVALIDITY")[1]
+            if not validity or validity[0] != uidvalidity.encode("ascii"):
+                raise ValueError("Ordner wurde neu aufgebaut; erneut suchen")
+            found = checked(client.uid("search", None, "UID", uid))
+            if not found or uid.encode("ascii") not in (found[0] or b"").split():
+                return {**result, "status": "not_found"}
+            try:
+                # Add/remove Seen only: FLAGS replacement would overwrite unrelated flags.
+                status, _ = client.uid("store", uid, "+FLAGS.SILENT" if read else "-FLAGS.SILENT", r"(\Seen)")
+                if status != "OK":
+                    return {**result, "status": "unconfirmed",
+                            "detail": "Server hat die Statusänderung nicht bestätigt."}
+                data = checked(client.uid("fetch", uid, "(UID FLAGS)"))
+                for item in data:
+                    if not isinstance(item, bytes):
+                        continue
+                    match = re.search(rb"\bUID ([0-9]+)\b", item)
+                    if match and match[1] == uid.encode("ascii") and re.search(rb"FLAGS \([^)]*\)", item):
+                        actual = b"\\SEEN" in {flag.upper() for flag in imaplib.ParseFlags(item)}
+                        return {**result, "status": "updated" if actual == read else "unconfirmed", "read": actual}
+                return {**result, "status": "unconfirmed",
+                        "detail": "Nachricht nach Änderung nicht bestätigt; möglicherweise gleichzeitig verschoben oder gelöscht."}
+            except (OSError, imaplib.IMAP4.error, ValueError):
+                return {**result, "status": "unknown",
+                        "detail": "Statusänderung nicht bestätigt; Zustand prüfen. Keine automatische Wiederholung."}
+
     def create_draft(to: list[str], subject: str, body: str,
                      cc: list[str] | None = None, bcc: list[str] | None = None) -> dict:
         """Prepare a plain-text email; does NOT send it. Show the complete returned draft to the user before requesting delivery. Attachments are not supported."""
@@ -319,5 +361,5 @@ def build_tools(cfg, draft_path):
         drafts.finish(draft_id, result["status"], result)
         return result
 
-    return {fn.__name__: fn for fn in (list_folders, search_mail, read_mail, move_mail, trash_mail, create_draft, send_draft)}
+    return {fn.__name__: fn for fn in (list_folders, search_mail, read_mail, move_mail, trash_mail, mark_mail_read, create_draft, send_draft)}
 
