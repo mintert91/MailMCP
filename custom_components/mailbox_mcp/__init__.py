@@ -1,4 +1,4 @@
-from homeassistant.helpers import llm
+from homeassistant.helpers import llm as ha_llm
 from homeassistant.exceptions import ConfigEntryNotReady
 from .client import MailboxClient, AccountRouter, configuration
 from .mail import build_tools
@@ -14,7 +14,7 @@ async def async_setup_entry(hass, entry):
         router = AccountRouter()
         api = MailboxAPI(hass=hass, id=DOMAIN, name="Mail MCP", requires_admin=True)
         api.client = router
-        hass.data[DOMAIN] = (router, llm.async_register_api(hass, api))
+        hass.data[DOMAIN] = (router, ha_llm.async_register_api(hass, api))
     router, _ = hass.data[DOMAIN]
     router.accounts[entry.entry_id] = (cfg["email"], cfg["enable_send"], MailboxClient(hass, tools))
     return True
