@@ -1,10 +1,11 @@
 """Account-specific policy, independent of stored server credentials."""
-PERMISSION_KEYS = ("enable_send", "enable_move", "enable_trash", "enable_mark_read")
+PERMISSION_KEYS = ("enable_send", "enable_move", "enable_trash", "enable_mark_read", "enable_attachments")
 ACTION_PERMISSIONS = {
     "create_draft": "enable_send",
     "send_draft": "enable_send",
     "move_mail": "enable_move",
     "trash_mail": "enable_trash",
+    "read_attachment": "enable_attachments",
     "mark_mail_read": "enable_mark_read",
 }
 

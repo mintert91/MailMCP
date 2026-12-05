@@ -7,7 +7,7 @@ releases, `feat: ...` for minor releases, and `feat!: ...` or a
 changes are minor bumps. Documentation and CI changes alone do not trigger releases.
 
 CI runs tests, syntax compilation, Hassfest, HACS validation and a
-vulnerability audit of the pinned Home Assistant environment. Do not merge
+vulnerability audit of the pinned Home Assistant environment and an integration runtime dependency license check. Do not merge
 a failing PR. HACS topic validation is temporarily skipped until repository topics are configured; remove the ignore setting then. On a successful main CI run, Release Please creates or updates
 a release PR with the version and changelog. Merge that PR after CI passes;
 the next successful main CI run publishes a GitHub release. Marketplace
@@ -23,4 +23,6 @@ dispatch on the release branch or push a reviewed change to that branch.
 Never expose a token in the repository.
 
 Recommended branch rules: require a pull request and successful CI jobs
-(test, hassfest, hacs, security) before merging; use squash merges.
+(test, hassfest, hacs, security, license-compliance) before merging; use squash merges.
+
+The license-compliance check must be added to required status checks for main in GitHub branch settings to enforce merge blocking. Do not bypass failed checks.
