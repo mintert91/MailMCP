@@ -78,8 +78,7 @@ Trash, or change their read/unread state. New mailbox-changing permissions
 are off by default. Existing sending preferences are preserved until you
 explicitly change them in Configure.
 
-Moving messages is available when enabled for the account. Trash and read/unread
-operations are tracked separately in #7 and #8 and are not implemented yet.
+Moving messages is available when enabled for the account. Read/unread operations are tracked separately in #8 and are not implemented yet.
 Permission changes are saved in Home Assistant options and reload only the
 selected account. No passwords, app passwords, server addresses or account IDs
 need to be re-entered, and saving options performs no login check. Read/search
@@ -98,5 +97,16 @@ rejected before any mutation; no COPY/STORE/EXPUNGE fallback is performed.
 Other messages marked for deletion are never expunged by this operation.
 Search the destination again to obtain its new message UID.
 If completion is unknown or unconfirmed, inspect both folders before deciding
-what to do; the operation never automatically retries. Trash and read-status
-actions remain planned separately.
+what to do; the operation never automatically retries. Read-status actions remain planned separately.
+
+### Moving messages to Trash
+
+Enable **Allow moving mail to Trash** independently from general moving.
+`trash_mail` requires `account_id`, source `folder`, `uid` and `uidvalidity`.
+Under Configure, set **Trash folder** to the raw server name, or leave it empty
+to detect a unique selectable `\Trash` special-use folder. Ambiguous or missing
+Trash detection requires explicit configuration. No credentials need re-entry.
+The operation uses the same UID MOVE safety rules and requires server MOVE
+support. It never permanently deletes, empties Trash, or expunges unrelated
+messages. Messages already in the resolved Trash folder are rejected. Normal
+server retention rules still apply to mail in Trash.

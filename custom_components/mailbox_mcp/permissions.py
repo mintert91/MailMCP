@@ -23,3 +23,13 @@ def permission_options(data, previous, submitted):
     if any(type(value) is not bool for value in submitted.values()):
         raise ValueError("Permission values must be boolean")
     return {**account_permissions(data, previous), **submitted}
+
+
+def account_options(data, previous, submitted):
+    """Validate settings without allowing server credentials into options."""
+    permissions = {key: value for key, value in submitted.items() if key != "trash_folder"}
+    result = permission_options(data, previous, permissions)
+    folder = submitted.get("trash_folder", previous.get("trash_folder", ""))
+    if not isinstance(folder, str) or any(c in folder for c in "\r\n\x00") or not folder.isascii():
+        raise ValueError("Use a raw ASCII IMAP folder name")
+    return {**result, "trash_folder": folder}

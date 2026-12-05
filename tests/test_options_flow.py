@@ -27,12 +27,13 @@ class OptionsTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(flow, "async_show_form", side_effect=lambda **kw: kw):
                 form = await flow.async_step_init()
                 values = form["data_schema"]({})
-                self.assertEqual(set(values), set(PERMISSION_KEYS))
+                self.assertEqual(set(values), set(PERMISSION_KEYS) | {"trash_folder"})
                 self.assertFalse(values["enable_send"])
                 self.assertFalse(values["enable_move"])
             with patch.object(flow, "async_create_entry", side_effect=lambda **kw: kw):
-                saved = await flow.async_step_init({**values, "enable_move": True})
+                saved = await flow.async_step_init({**values, "enable_move": True, "trash_folder": "Deleted Items"})
                 self.assertTrue(saved["data"]["enable_move"])
+                self.assertEqual(saved["data"]["trash_folder"], "Deleted Items")
                 self.assertNotIn("password", saved["data"])
         self.assertEqual(entry.data, original)
         flow.hass.async_add_executor_job.assert_not_awaited()

@@ -10,7 +10,7 @@ async def async_setup_entry(hass, entry):
     if "email" not in entry.data:
         raise ConfigEntryNotReady("Reconfigure legacy Mailbox MCP entry")
     current_permissions = lambda: account_permissions(entry.data, entry.options)
-    cfg = configuration({**entry.data, **current_permissions()})
+    cfg = configuration({**entry.data, **current_permissions(), "trash_folder": entry.options.get("trash_folder", "")})
     tools = await hass.async_add_executor_job(build_tools, cfg, hass.config.path(".storage", f"mailbox_mcp_{entry.entry_id}.sqlite3"))
     if DOMAIN not in hass.data:
         router = AccountRouter()

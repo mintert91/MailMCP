@@ -187,10 +187,8 @@ def build_tools(cfg, draft_path):
                     return parse_message(item[1], uid, validity, folder, full=True)
             raise ValueError("Nachricht nicht gefunden")
 
-    def move_mail(uid: str, uidvalidity: str, folder: str, destination: str) -> dict:
-        """Move one message within this account using UID MOVE. Never retry unknown completion."""
-        if cfg.get("enable_move") is not True:
-            raise ValueError("Verschieben ist deaktiviert")
+    def move_message(uid, uidvalidity, folder, destination):
+        """Shared UID MOVE implementation; callers enforce their own permission."""
         if not re.fullmatch(r"[1-9][0-9]{0,9}", uid) or int(uid) > 4294967295:
             raise ValueError("Ungültige UID")
         if not re.fullmatch(r"[1-9][0-9]{0,9}", uidvalidity) or int(uidvalidity) > 4294967295:
@@ -226,6 +224,38 @@ def build_tools(cfg, draft_path):
                         "detail": "Server hat das Verschieben nicht bestätigt. Ordner und Berechtigungen prüfen; nicht automatisch wiederholen."}
             return {**result, "status": "moved",
                     "detail": "Im Zielordner erneut suchen, um die neue UID zu erhalten."}
+
+    def move_mail(uid: str, uidvalidity: str, folder: str, destination: str) -> dict:
+        """Move one message within this account using UID MOVE."""
+        if cfg.get("enable_move") is not True:
+            raise ValueError("Verschieben ist deaktiviert")
+        return move_message(uid, uidvalidity, folder, destination)
+
+    def trash_mail(uid: str, uidvalidity: str, folder: str) -> dict:
+        """Move one message to this account's Trash; never permanently delete."""
+        if cfg.get("enable_trash") is not True:
+            raise ValueError("Papierkorb-Aktion ist deaktiviert")
+        destination = cfg.get("trash_folder", "")
+        if not destination:
+            with mailbox(cfg) as client:
+                candidates = set()
+                for item in checked(client.list()):
+                    # Reject ambiguous/literal LIST formats; explicit configuration remains available.
+                    if not isinstance(item, bytes):
+                        continue
+                    match = re.fullmatch(rb'\(([^)]*)\) (?:"(?:[^"\\]|\\.)*"|NIL) ("(?:[^"\\]|\\.)*"|[^ (){%*"\\\r\n]+)', item)
+                    if not match or b"\\TRASH" not in match[1].upper().split() or b"\\NOSELECT" in match[1].upper().split():
+                        continue
+                    raw = match[2].decode("ascii")
+                    if raw.startswith('"'):
+                        raw = re.sub(r'\\(.)', r'\1', raw[1:-1])
+                    candidates.add(raw)
+                if len(candidates) != 1:
+                    raise ValueError("Papierkorb nicht eindeutig erkannt; Papierkorb-Ordner unter Konfigurieren angeben")
+                destination = candidates.pop()
+        if folder == destination or (folder.upper() == destination.upper() == "INBOX"):
+            raise ValueError("Nachricht liegt bereits im Papierkorb; endgültiges Löschen ist nicht erlaubt")
+        return move_message(uid, uidvalidity, folder, destination)
 
     def create_draft(to: list[str], subject: str, body: str,
                      cc: list[str] | None = None, bcc: list[str] | None = None) -> dict:
@@ -289,5 +319,5 @@ def build_tools(cfg, draft_path):
         drafts.finish(draft_id, result["status"], result)
         return result
 
-    return {fn.__name__: fn for fn in (list_folders, search_mail, read_mail, move_mail, create_draft, send_draft)}
+    return {fn.__name__: fn for fn in (list_folders, search_mail, read_mail, move_mail, trash_mail, create_draft, send_draft)}
 

@@ -7,7 +7,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 from .client import configuration, check_credentials, BridgeError, BridgeAuthError
 from .const import DOMAIN
-from .permissions import PERMISSION_KEYS, account_permissions, permission_options
+from .permissions import PERMISSION_KEYS, account_permissions, account_options
 
 class MailboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
@@ -75,7 +75,7 @@ class MailboxOptionsFlow(config_entries.OptionsFlow):
         errors = {}
         if user_input is not None:
             try:
-                options = permission_options(entry.data, entry.options, user_input)
+                options = account_options(entry.data, entry.options, user_input)
             except ValueError:
                 errors["base"] = "invalid_options"
             else:
@@ -84,4 +84,4 @@ class MailboxOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init", errors=errors,
             data_schema=vol.Schema({vol.Required(key, default=defaults[key]): bool
-                                    for key in PERMISSION_KEYS}))
+                                    for key in PERMISSION_KEYS} | {vol.Optional("trash_folder", default=entry.options.get("trash_folder", "")): str}))

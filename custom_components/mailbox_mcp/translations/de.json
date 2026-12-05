@@ -53,12 +53,13 @@
     "step": {
       "init": {
         "title": "Kontoberechtigungen",
-        "description": "Berechtigungen für dieses Konto ändern, ohne Zugangsdaten erneut einzugeben. Papierkorb und Gelesen-Status sind für spätere Versionen geplant.",
+        "description": "Berechtigungen ändern, ohne Zugangsdaten erneut einzugeben. Papierkorb: roher IMAP-Ordnername aus list_folders (ASCII/modified UTF-7). Gelesen-Status ist noch geplant.",
         "data": {
           "enable_send": "E-Mails senden erlauben",
           "enable_move": "Mails verschieben erlauben",
-          "enable_trash": "In den Papierkorb verschieben erlauben (geplant)",
-          "enable_mark_read": "Gelesen/Ungelesen ändern erlauben (geplant)"
+          "enable_trash": "Mails in den Papierkorb verschieben erlauben",
+          "enable_mark_read": "Gelesen/Ungelesen ändern erlauben (geplant)",
+          "trash_folder": "Papierkorb-Ordner (leer: automatisch erkennen)"
         }
       }
     },
