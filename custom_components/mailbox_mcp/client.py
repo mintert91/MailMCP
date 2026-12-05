@@ -2,6 +2,7 @@ import imaplib
 import smtplib
 import ssl
 from .mail import mailbox, addresses, smtp_connection
+from .permissions import ACTION_PERMISSIONS
 
 class BridgeError(Exception):
     pass
@@ -36,14 +37,31 @@ def check_credentials(cfg):
         raise BridgeError("Mailbox unavailable") from err
 
 class MailboxClient:
-    def __init__(self, hass, tools):
+    def __init__(self, hass, tools, permission_source=None):
         self.hass, self.tools = hass, tools
+        self._permission_source = permission_source or (lambda: {})
+
+    @property
+    def permissions(self):
+        return self._permission_source()
+
+    def _check_permission(self, name):
+        required = ACTION_PERMISSIONS.get(name)
+        if required and self.permissions.get(required) is not True:
+            raise BridgeError("This operation is disabled for this account")
 
     async def call(self, name, arguments):
         if name not in self.tools:
             raise BridgeError("Unknown tool")
+        self._check_permission(name)
+        def execute():
+            # Recheck after queued work reaches the executor, before any IMAP/SMTP I/O.
+            self._check_permission(name)
+            return self.tools[name](**arguments)
         try:
-            result = await self.hass.async_add_executor_job(lambda: self.tools[name](**arguments))
+            result = await self.hass.async_add_executor_job(execute)
+        except BridgeError:
+            raise
         except Exception as err:
             raise BridgeError("Mail operation failed; verify delivery before retrying") from err
         return {"structuredContent": result if isinstance(result, dict) else {"folders": result}}
@@ -56,7 +74,9 @@ class AccountRouter:
     async def call(self, name, arguments):
         if name == "list_accounts":
             return {"structuredContent": {"accounts": [
-                {"account_id": key, "email": email, "enable_send": enabled}
+                {"account_id": key, "email": email,
+                 "enable_send": client.permissions.get("enable_send", False),
+                 "permissions": client.permissions}
                 for key, (email, enabled, client) in self.accounts.items()]}}
         args = dict(arguments)
         account = args.pop("account_id", None)

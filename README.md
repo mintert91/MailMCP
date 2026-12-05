@@ -11,7 +11,7 @@ Requires Home Assistant Core 2026.12 or newer with the native Model Context Prot
 1. In **Settings → Marketplace**, open custom repositories and add `https://github.com/mintert91/MailMCP` as an integration.
 2. Install **Mail MCP** and restart Home Assistant if prompted.
 3. Open **Settings → Devices & services → Add integration → Mail MCP**.
-4. Configure an email account. Repeat **Add integration** for every additional account; each has its own configuration and draft database. Use **Reconfigure** to change settings or credentials.
+4. Configure an email account. Repeat **Add integration** for every additional account; each has its own configuration and draft database. Use **Configure** to change account permissions without entering credentials again; use **Reconfigure** only for server settings or credentials.
 
 Alternatively, copy the `custom_components/mailbox_mcp` directory into your Home Assistant configuration directory under `custom_components/` and restart.
 
@@ -68,3 +68,21 @@ See [Third-party licenses](THIRD_PARTY_LICENSES.md) for the runtime dependencies
 See [CONTRIBUTING.md](CONTRIBUTING.md) for branch conventions, automated checks,
 semantic versioning and the release process. See [CHANGELOG.md](CHANGELOG.md)
 for release history.
+
+
+## Per-account permissions
+
+Open **Settings → Devices & services → Mail MCP → Configure** for the selected
+account. Sending is independent of permission to move messages, move them to
+Trash, or change their read/unread state. New mailbox-changing permissions
+are off by default. Existing sending preferences are preserved until you
+explicitly change them in Configure.
+
+This update prepares the permission settings; moving, Trash and read/unread
+operations are tracked separately in #6, #7 and #8 and are not implemented yet.
+Permission changes are saved in Home Assistant options and reload only the
+selected account. No passwords, app passwords, server addresses or account IDs
+need to be re-entered, and saving options performs no login check. Read/search
+remain available. Calls are checked against the selected account's current
+permissions, including another check before queued mail work starts. A mail
+operation already in progress cannot be undone by disabling a permission.
