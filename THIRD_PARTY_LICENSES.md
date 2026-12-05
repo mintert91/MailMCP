@@ -9,7 +9,7 @@ Mail MCP is an independent integration licensed under Apache-2.0.
 | [Probatio](https://probatio.frenck.dev/project/license/) | MIT | Schema validation supplied by the host |
 | [Voluptuous](https://github.com/alecthomas/voluptuous) | BSD-3-Clause | Optional fallback schema validation supplied by the host |
 
-The current integration has no additional package requirements in its manifest.
+PDF extraction uses [pypdf](https://github.com/py-pdf/pypdf) (BSD-3-Clause), pinned to 7.2.0. The dependency is installed separately by Home Assistant and included in the CI dependency audit. The parser runs in a resource-limited subprocess.
 It imports APIs supplied by Home Assistant and the Python runtime; it does not
 bundle or redistribute these packages. Their original licenses and notices
 remain applicable to those packages. If a future distribution bundles

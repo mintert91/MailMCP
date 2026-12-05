@@ -59,7 +59,8 @@
           "enable_move": "Allow moving mail",
           "enable_trash": "Allow moving mail to Trash",
           "enable_mark_read": "Allow marking mail as read or unread",
-          "trash_folder": "Trash folder (empty: detect automatically)"
+          "trash_folder": "Trash folder (empty: detect automatically)",
+          "enable_attachments": "Allow reading attachment contents"
         }
       }
     },

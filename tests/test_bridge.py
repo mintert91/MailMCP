@@ -23,7 +23,7 @@ class HomeAssistantContractTests(unittest.IsolatedAsyncioTestCase):
         sys.path.insert(0, str(ROOT))
         from custom_components.mailbox_mcp.llm import MailboxAPI, make_tools
         tools = make_tools(AsyncMock())
-        self.assertEqual(len(tools), 9)
+        self.assertEqual(len(tools), 10)
         self.assertTrue(all(tool.integration == "mailbox_mcp" for tool in tools))
         self.assertEqual(tools[2].parameters({"account_id":"a"})["limit"], 20)
         self.assertTrue(tools[0].annotations.read_only)
