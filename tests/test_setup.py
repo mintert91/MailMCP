@@ -13,6 +13,7 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "__init__.py").write_text(source.read_text())
+            (root / "permissions.py").write_text((source.parent / "permissions.py").read_text())
             (root / "const.py").write_text('DOMAIN = "mailbox_mcp"\n')
             (root / "llm.py").write_text("class MailboxAPI:\n    def __init__(self, **kwargs):\n        self.__dict__.update(kwargs)\n")
             (root / "mail.py").write_text("def build_tools(*args):\n    return {}\n")
@@ -43,7 +44,7 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
                     async def execute(fn, *args):
                         return fn(*args)
                     hass.async_add_executor_job = execute
-                    entries = [types.SimpleNamespace(entry_id=str(i), data={"email": "test@example.org", "enable_send": True}) for i in range(2)]
+                    entries = [types.SimpleNamespace(entry_id=str(i), data={"email": "test@example.org", "enable_send": True}, options={}, add_update_listener=Mock(return_value=Mock()), async_on_unload=Mock()) for i in range(2)]
                     for entry in entries:
                         self.assertTrue(await integration.async_setup_entry(hass, entry))
                     register.assert_called_once()

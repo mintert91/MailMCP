@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0](https://github.com/mintert91/MailMCP/compare/0.4.1...0.5.0) (2026-12-05)
+
+### Features
+
+- Configure independent per-account permissions without re-entering credentials.
+- Move messages between folders and to a configurable or detected Trash folder.
+- Mark messages as read or unread while preserving other flags.
+- Read plain-text and PDF attachments, with bounded raw attachment retrieval.
+- Search with Unicode, date ranges, recipient filters and multi-folder pagination.
+
+### Fixes
+
+- Fix Home Assistant LLM helper shadowing during integration setup.
+- Update the isolated setup regression test for account options and permissions.
+
+### Continuous Integration
+
+- Require runtime dependency license compliance alongside security and integration checks.
+
 ## [0.4.1](https://github.com/mintert91/MailMCP/compare/0.4.0...0.4.1) (2026-12-05)
 
 
