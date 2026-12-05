@@ -1,27 +1,19 @@
-"""Expose the local mail add-on through HA's authenticated native MCP server."""
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import llm
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
-
-from .client import BridgeError, MailboxClient
-from .const import CONF_API_TOKEN, CONF_BACKEND_URL, DOMAIN
+from homeassistant.exceptions import ConfigEntryNotReady
+from .client import MailboxClient, configuration
+from .mail import build_tools
+from .const import DOMAIN
 from .llm import MailboxAPI
 
-
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    client = MailboxClient(async_get_clientsession(hass), entry.data[CONF_BACKEND_URL],
-                           entry.data[CONF_API_TOKEN])
-    try:
-        await client.check()
-    except BridgeError as err:
-        raise ConfigEntryNotReady("Mailbox-Add-on ist nicht erreichbar oder lehnt das interne Token ab") from err
+async def async_setup_entry(hass, entry):
+    if "email" not in entry.data:
+        raise ConfigEntryNotReady("Reconfigure legacy Mailbox MCP entry")
+    cfg = configuration(entry.data)
+    tools = await hass.async_add_executor_job(build_tools, cfg, hass.config.path(".storage", f"mailbox_mcp_{entry.entry_id}.sqlite3"))
     api = MailboxAPI(hass=hass, id=DOMAIN, name="Mailbox MCP", requires_admin=True)
-    api.client = client
+    api.client = MailboxClient(hass, tools)
     entry.async_on_unload(llm.async_register_api(hass, api))
     return True
 
-
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass, entry):
     return True

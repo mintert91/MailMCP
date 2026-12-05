@@ -3,26 +3,30 @@
   "config": {
     "step": {
       "user": {
-        "title": "Mailbox MCP verbinden",
-        "description": "Das Token schützt nur die interne Verbindung zum Add-on. Extern erfolgt die Anmeldung über Home Assistant mit OAuth.",
+        "title": "Mailbox.org",
+        "description": "Mailbox.org Zugangsdaten eingeben (bei 2FA App-Passwort).",
         "data": {
-          "backend_url": "Interne MCP-URL des Add-ons",
-          "api_token": "Internes Add-on-Token (api_token)"
+          "email": "E-Mail-Adresse",
+          "password": "Passwort / App-Passwort",
+          "sent_folder": "Gesendet-Ordner",
+          "enable_send": "Versand erlauben"
         }
       },
       "reconfigure": {
-        "title": "Mailbox MCP verbinden",
-        "description": "Das Token schützt nur die interne Verbindung zum Add-on. Extern erfolgt die Anmeldung über Home Assistant mit OAuth.",
+        "title": "Mailbox.org",
+        "description": "Mailbox.org Zugangsdaten eingeben (bei 2FA App-Passwort).",
         "data": {
-          "backend_url": "Interne MCP-URL des Add-ons",
-          "api_token": "Internes Add-on-Token (api_token)"
+          "email": "E-Mail-Adresse",
+          "password": "Passwort / App-Passwort",
+          "sent_folder": "Gesendet-Ordner",
+          "enable_send": "Versand erlauben"
         }
       }
     },
     "error": {
-      "invalid_auth": "Das Add-on hat das Token abgelehnt.",
-      "invalid_config": "URL oder Token ungültig. Token benötigt mindestens 32 Zeichen.",
-      "cannot_connect": "Add-on nicht erreichbar oder benötigte Mail-Werkzeuge fehlen."
+      "invalid_auth": "Anmeldung fehlgeschlagen",
+      "invalid_config": "Ungültige Eingabe",
+      "cannot_connect": "Mailserver nicht erreichbar"
     },
     "abort": {
       "already_configured": "Mailbox MCP ist bereits eingerichtet.",

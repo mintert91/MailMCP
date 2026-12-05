@@ -8,8 +8,8 @@ import types
 import unittest
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components/mailbox_mcp"))
+import mail as app
 
 
 CFG = {"email": "me@example.org", "password": "secret", "api_token": "a" * 40,
@@ -33,11 +33,7 @@ class MailTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        modules = {"mcp.server.fastmcp": types.SimpleNamespace(FastMCP=FakeMCP),
-                   "mcp.types": types.SimpleNamespace(ToolAnnotations=lambda **kw: kw)}
-        with patch.dict(sys.modules, modules):
-            self.server = app.build_server(CFG.copy(), Path(self.tmp.name) / "drafts.db")
-        self.tools = self.server.tools
+        self.tools = app.build_tools(CFG.copy(), Path(self.tmp.name) / "drafts.db")
 
     def test_header_injection_rejected(self):
         for address in ["ok@example.org\r\nBcc: other@example.org", "a@example.org,b@example.org"]:
@@ -137,33 +133,3 @@ class MailTests(unittest.TestCase):
         self.assertIsNone(payload)
         self.assertEqual(state["status"], "sending")
 
-    def test_configuration_rejects_short_token(self):
-        path = Path(self.tmp.name) / "options.json"
-        path.write_text(json.dumps({**CFG, "api_token": "short"}))
-        with patch.dict("os.environ", {"MAILBOX_OPTIONS": str(path)}):
-            with self.assertRaises(ValueError):
-                app.load_config()
-
-
-@unittest.skipUnless(importlib.util.find_spec("mcp"), "MCP SDK not installed")
-class SDKTests(unittest.TestCase):
-    def test_real_sdk_and_http_auth(self):
-        from starlette.testclient import TestClient
-        with tempfile.TemporaryDirectory() as tmp:
-            server = app.build_server(CFG, Path(tmp) / "drafts.db")
-            tools = asyncio.run(server.list_tools())
-            self.assertEqual({t.name for t in tools}, {"list_folders", "search_mail", "read_mail", "create_draft", "send_draft"})
-            web = server.streamable_http_app()
-            web.add_middleware(app.BearerAuth, token=CFG["api_token"])
-            with TestClient(web) as client:
-                self.assertEqual(client.post("/mcp", json={}).status_code, 401)
-                headers = {"Authorization": "Bearer " + CFG["api_token"], "Accept": "application/json, text/event-stream"}
-                response = client.post("/mcp", headers=headers, json={"jsonrpc": "2.0", "id": 1,
-                    "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {},
-                    "clientInfo": {"name": "test", "version": "1"}}})
-                self.assertEqual(response.status_code, 200)
-                self.assertIn("serverInfo", response.json()["result"])
-
-
-if __name__ == "__main__":
-    unittest.main()

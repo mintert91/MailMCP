@@ -1,16 +1,11 @@
-"""Configure only the internal add-on URL/token; mail passwords stay in the add-on."""
 try:
     import probatio as vol
 except ImportError:
     import voluptuous as vol
-
 from homeassistant import config_entries
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
-
-from .client import BridgeAuthError, BridgeError, MailboxClient
-from .const import CONF_API_TOKEN, CONF_BACKEND_URL, DEFAULT_URL, DOMAIN
-
+from .client import configuration, check_credentials, BridgeError, BridgeAuthError
+from .const import DOMAIN
 
 class MailboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
@@ -18,34 +13,18 @@ class MailboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
-        errors = {}
-        if user_input is not None:
-            try:
-                client = MailboxClient(async_get_clientsession(self.hass),
-                    user_input[CONF_BACKEND_URL], user_input[CONF_API_TOKEN])
-                await client.check()
-            except BridgeAuthError:
-                errors["base"] = "invalid_auth"
-            except ValueError:
-                errors["base"] = "invalid_config"
-            except BridgeError:
-                errors["base"] = "cannot_connect"
-            else:
-                return self.async_create_entry(title="Mailbox MCP", data={
-                    CONF_BACKEND_URL: client.url, CONF_API_TOKEN: user_input[CONF_API_TOKEN]})
-        return self.async_show_form(step_id="user", errors=errors, data_schema=vol.Schema({
-            vol.Required(CONF_BACKEND_URL, default=DEFAULT_URL): str,
-            vol.Required(CONF_API_TOKEN): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-        }))
+        return await self._form("user", user_input)
 
     async def async_step_reconfigure(self, user_input=None):
-        entry = self._get_reconfigure_entry()
+        return await self._form("reconfigure", user_input, self._get_reconfigure_entry())
+
+    async def _form(self, step, user_input, entry=None):
         errors = {}
+        old = entry.data if entry else {}
         if user_input is not None:
             try:
-                client = MailboxClient(async_get_clientsession(self.hass),
-                    user_input[CONF_BACKEND_URL], user_input[CONF_API_TOKEN])
-                await client.check()
+                cfg = configuration(user_input)
+                await self.hass.async_add_executor_job(check_credentials, cfg)
             except BridgeAuthError:
                 errors["base"] = "invalid_auth"
             except ValueError:
@@ -53,9 +32,12 @@ class MailboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except BridgeError:
                 errors["base"] = "cannot_connect"
             else:
-                return self.async_update_reload_and_abort(entry, data_updates={
-                    CONF_BACKEND_URL: client.url, CONF_API_TOKEN: user_input[CONF_API_TOKEN]})
-        return self.async_show_form(step_id="reconfigure", errors=errors, data_schema=vol.Schema({
-            vol.Required(CONF_BACKEND_URL, default=entry.data[CONF_BACKEND_URL]): str,
-            vol.Required(CONF_API_TOKEN): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                if entry:
+                    return self.async_update_reload_and_abort(entry, data=user_input)
+                return self.async_create_entry(title="Mailbox MCP", data=user_input)
+        return self.async_show_form(step_id=step, errors=errors, data_schema=vol.Schema({
+            vol.Required("email", default=old.get("email", "")): str,
+            vol.Required("password"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            vol.Required("sent_folder", default=old.get("sent_folder", "Sent")): str,
+            vol.Required("enable_send", default=old.get("enable_send", True)): bool,
         }))
