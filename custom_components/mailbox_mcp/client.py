@@ -1,7 +1,7 @@
 import imaplib
 import smtplib
 import ssl
-from .mail import mailbox, addresses, smtp_connection
+from .mail import mailbox, addresses, smtp_connection, SearchError
 from .permissions import ACTION_PERMISSIONS
 
 class BridgeError(Exception):
@@ -60,6 +60,8 @@ class MailboxClient:
             return self.tools[name](**arguments)
         try:
             result = await self.hass.async_add_executor_job(execute)
+        except SearchError as err:
+            raise BridgeError(str(err)) from err
         except BridgeError:
             raise
         except Exception as err:
@@ -82,4 +84,9 @@ class AccountRouter:
         account = args.pop("account_id", None)
         if account not in self.accounts:
             raise BridgeError("Select a valid account_id from list_accounts")
-        return await self.accounts[account][2].call(name, args)
+        result = await self.accounts[account][2].call(name, args)
+        if name == "search_mail":
+            data = result["structuredContent"]
+            for message in data.get("messages", []):
+                message["account_id"] = account
+        return result
