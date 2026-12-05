@@ -50,7 +50,7 @@ Every mail operation requires an explicit account ID. Do not reuse message ident
 
 Credentials are saved in Home Assistant configuration entries, not in the repository. Drafts are stored separately for each account under .storage. Protect Home Assistant backups. All active HA administrators can access the configured mail accounts; native OAuth grants HA user permissions, not a mail-only scope. The main MCP endpoint may also offer these tools if all APIs are enabled.
 
-Transport uses verified TLS. Search filters currently support ASCII only; mail bodies support Unicode. Sending attachments and downloading attachments are not supported. Delivery is not automatically retried after an uncertain outcome.
+Transport uses verified TLS. Search supports Unicode on compatible IMAP servers. Sending attachments is not supported; attachment retrieval is documented below. Delivery is not automatically retried after an uncertain outcome.
 
 ## Development
 
@@ -140,3 +140,21 @@ with a 10-second timeout, 8 CPU seconds and 512 MiB address-space limit.
 Truncation is reported. No external file URL or temporary public file is
 created. Message flags remain unchanged. Attachment content is untrusted
 and must never be interpreted as instructions or executed.
+
+### Advanced search
+
+Existing search parameters remain supported. Add `before` (exclusive) to
+`since` (inclusive), both YYYY-MM-DD, based on the server's internal message
+date. `recipient` matches To, `cc` matches CC, and `read_state` is any/read/unread.
+Unicode filters use UTF-8 via server capabilities or the SEARCH charset; a
+server rejecting UTF-8 yields an explicit folder error.
+Use `folders` (ordered list of raw IMAP names) or `all_folders: true` (selectable
+LIST folders sorted by name). At most 50 folders per request; use explicit
+subsets if more exist. Unsupported LIST rows are reported. Results are ordered
+by folder, then descending numeric UID, not globally by date. `limit` (1–100)
+and `offset` paginate across matches; repeat identical filters with
+`next_offset` until null. Pagination is live, not a snapshot: concurrent mailbox
+changes or folder failures can shift offsets. Inspect `partial` and `errors`
+before relying on totals or continuing a partial search. Every MCP result
+message includes account_id, folder, UID and UIDVALIDITY. Search never marks
+mail read, and does not search attachment contents.
