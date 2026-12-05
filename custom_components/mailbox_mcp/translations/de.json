@@ -27,7 +27,6 @@
           "email": "E-Mail-Adresse",
           "password": "Passwort / App-Passwort",
           "sent_folder": "Gesendet-Ordner",
-          "enable_send": "Versand erlauben",
           "imap_host": "IMAP host",
           "imap_port": "IMAP port",
           "imap_username": "IMAP username (optional)",
@@ -48,6 +47,23 @@
       "already_configured": "Mailbox MCP ist bereits eingerichtet.",
       "reconfigure_successful": "Konfiguration aktualisiert.",
       "account_identity_changed": "Add a new integration entry to change account identity."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Kontoberechtigungen",
+        "description": "Diese Einstellungen gelten nur für dieses Konto. Zugangsdaten bleiben unverändert. Die Aktionen Verschieben, Papierkorb und Gelesen-Status werden in separaten Erweiterungen ergänzt.",
+        "data": {
+          "enable_send": "E-Mails senden erlauben",
+          "enable_move": "Verschieben erlauben (geplant)",
+          "enable_trash": "In den Papierkorb verschieben erlauben (geplant)",
+          "enable_mark_read": "Gelesen/Ungelesen ändern erlauben (geplant)"
+        }
+      }
+    },
+    "error": {
+      "invalid_options": "Ungültige Berechtigungseinstellung."
     }
   }
 }

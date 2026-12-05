@@ -27,7 +27,6 @@
           "email": "Email address",
           "password": "Password / app password",
           "sent_folder": "Sent folder",
-          "enable_send": "Allow sending",
           "imap_host": "IMAP host",
           "imap_port": "IMAP port",
           "imap_username": "IMAP username (optional)",
@@ -48,6 +47,23 @@
       "already_configured": "Mailbox MCP is already configured.",
       "reconfigure_successful": "Configuration updated.",
       "account_identity_changed": "Add a new integration entry to change account identity."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Account permissions",
+        "description": "These settings apply only to this account and do not change credentials. Moving, Trash and read/unread operations will be added in separate updates.",
+        "data": {
+          "enable_send": "Allow sending email",
+          "enable_move": "Allow moving messages (planned)",
+          "enable_trash": "Allow moving messages to Trash (planned)",
+          "enable_mark_read": "Allow read/unread changes (planned)"
+        }
+      }
+    },
+    "error": {
+      "invalid_options": "Invalid permission setting."
     }
   }
 }

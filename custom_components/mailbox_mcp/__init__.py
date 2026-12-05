@@ -1,23 +1,29 @@
-from homeassistant.helpers import llm
+from homeassistant.helpers import llm as ha_llm
 from homeassistant.exceptions import ConfigEntryNotReady
 from .client import MailboxClient, AccountRouter, configuration
 from .mail import build_tools
 from .const import DOMAIN
 from .llm import MailboxAPI
+from .permissions import account_permissions
 
 async def async_setup_entry(hass, entry):
     if "email" not in entry.data:
         raise ConfigEntryNotReady("Reconfigure legacy Mailbox MCP entry")
-    cfg = configuration(entry.data)
+    current_permissions = lambda: account_permissions(entry.data, entry.options)
+    cfg = configuration({**entry.data, **current_permissions()})
     tools = await hass.async_add_executor_job(build_tools, cfg, hass.config.path(".storage", f"mailbox_mcp_{entry.entry_id}.sqlite3"))
     if DOMAIN not in hass.data:
         router = AccountRouter()
         api = MailboxAPI(hass=hass, id=DOMAIN, name="Mail MCP", requires_admin=True)
         api.client = router
-        hass.data[DOMAIN] = (router, llm.async_register_api(hass, api))
+        hass.data[DOMAIN] = (router, ha_llm.async_register_api(hass, api))
     router, _ = hass.data[DOMAIN]
-    router.accounts[entry.entry_id] = (cfg["email"], cfg["enable_send"], MailboxClient(hass, tools))
+    router.accounts[entry.entry_id] = (cfg["email"], cfg["enable_send"], MailboxClient(hass, tools, current_permissions))
+    entry.async_on_unload(entry.add_update_listener(async_options_updated))
     return True
+
+async def async_options_updated(hass, entry):
+    await hass.config_entries.async_reload(entry.entry_id)
 
 async def async_unload_entry(hass, entry):
     router, unregister = hass.data[DOMAIN]

@@ -14,6 +14,8 @@ class AccountsTests(unittest.IsolatedAsyncioTestCase):
     async def test_explicit_selection(self):
         router = AccountRouter()
         a, b = AsyncMock(), AsyncMock()
+        a.permissions = {"enable_send": True}
+        b.permissions = {"enable_send": False}
         router.accounts = {"a": ("a@example.org", True, a), "b": ("b@example.org", False, b)}
         result = await router.call("list_accounts", {})
         self.assertEqual(len(result["structuredContent"]["accounts"]), 2)
