@@ -78,11 +78,25 @@ Trash, or change their read/unread state. New mailbox-changing permissions
 are off by default. Existing sending preferences are preserved until you
 explicitly change them in Configure.
 
-This update prepares the permission settings; moving, Trash and read/unread
-operations are tracked separately in #6, #7 and #8 and are not implemented yet.
+Moving messages is available when enabled for the account. Trash and read/unread
+operations are tracked separately in #7 and #8 and are not implemented yet.
 Permission changes are saved in Home Assistant options and reload only the
 selected account. No passwords, app passwords, server addresses or account IDs
 need to be re-entered, and saving options performs no login check. Read/search
 remain available. Calls are checked against the selected account's current
 permissions, including another check before queued mail work starts. A mail
 operation already in progress cannot be undone by disabling a permission.
+
+### Moving messages
+
+Enable **Allow moving mail** in the account's Configure page, then use `move_mail`
+with `account_id`, source `folder`, `uid`, `uidvalidity` and `destination`.
+Use raw server folder names from `list_folders` (ASCII/modified UTF-7).
+Moves stay within the selected account and require the server's UID MOVE extension
+([RFC 6851](https://www.rfc-editor.org/rfc/rfc6851)). Unsupported servers are
+rejected before any mutation; no COPY/STORE/EXPUNGE fallback is performed.
+Other messages marked for deletion are never expunged by this operation.
+Search the destination again to obtain its new message UID.
+If completion is unknown or unconfirmed, inspect both folders before deciding
+what to do; the operation never automatically retries. Trash and read-status
+actions remain planned separately.

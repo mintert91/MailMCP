@@ -53,10 +53,10 @@
     "step": {
       "init": {
         "title": "Account permissions",
-        "description": "These settings apply only to this account and do not change credentials. Moving, Trash and read/unread operations will be added in separate updates.",
+        "description": "Change permissions for this account without entering credentials again. Trash and read-status actions are planned for later versions.",
         "data": {
           "enable_send": "Allow sending email",
-          "enable_move": "Allow moving messages (planned)",
+          "enable_move": "Allow moving mail",
           "enable_trash": "Allow moving messages to Trash (planned)",
           "enable_mark_read": "Allow read/unread changes (planned)"
         }

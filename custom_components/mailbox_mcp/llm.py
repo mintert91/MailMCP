@@ -23,7 +23,7 @@ class MailboxTool(llm.Tool):
         self.description = description
         self.parameters = vol.Schema(parameters if operation == "list_accounts" else {vol.Required("account_id"): str, **parameters})
         self.annotations = llm.ToolAnnotations(
-            read_only=read_only, destructive=(operation == "send_draft"),
+            read_only=read_only, destructive=(operation in ("send_draft", "move_mail")),
             idempotent=read_only or operation == "send_draft",
             open_world=operation != "create_draft")
 
@@ -61,6 +61,10 @@ def make_tools(client):
             vol.Required("uidvalidity"): str,
             vol.Optional("folder", default="INBOX"): str,
         }, True),
+        MailboxTool(client, "move_mail", "Move one mail within the selected account ONLY on user instruction. Requires account move permission and server UID MOVE support. Use source UID and UIDVALIDITY from search_mail and raw folder names from list_folders. For unknown or unconfirmed completion inspect both folders; never automatically retry. Search the destination again for its new UID.", {
+            vol.Required("uid"): str, vol.Required("uidvalidity"): str,
+            vol.Required("folder"): str, vol.Required("destination"): str,
+        }),
         MailboxTool(client, "create_draft", "Prepare a text email without sending. Show all recipients, subject and full body to the user before sending.", {
             vol.Required("to"): [str], vol.Required("subject"): str, vol.Required("body"): str,
             vol.Optional("cc"): [str], vol.Optional("bcc"): [str],

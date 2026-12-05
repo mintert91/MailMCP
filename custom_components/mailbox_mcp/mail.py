@@ -33,13 +33,13 @@ def checked(result):
 
 
 @contextmanager
-def mailbox(cfg, folder=None):
+def mailbox(cfg, folder=None, *, readonly=True):
     client = imaplib.IMAP4_SSL(cfg["imap_host"], int(cfg["imap_port"]),
                               ssl_context=ssl.create_default_context(), timeout=30)
     try:
         client.login(cfg.get("imap_username") or cfg["email"], cfg["password"])
         if folder is not None:
-            checked(client.select(quoted(folder), readonly=True))
+            checked(client.select(quoted(folder), readonly=readonly))
         yield client
     finally:
         try:
@@ -187,6 +187,46 @@ def build_tools(cfg, draft_path):
                     return parse_message(item[1], uid, validity, folder, full=True)
             raise ValueError("Nachricht nicht gefunden")
 
+    def move_mail(uid: str, uidvalidity: str, folder: str, destination: str) -> dict:
+        """Move one message within this account using UID MOVE. Never retry unknown completion."""
+        if cfg.get("enable_move") is not True:
+            raise ValueError("Verschieben ist deaktiviert")
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", uid) or int(uid) > 4294967295:
+            raise ValueError("Ungültige UID")
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", uidvalidity) or int(uidvalidity) > 4294967295:
+            raise ValueError("Ungültige UIDVALIDITY")
+        if not folder or not destination or folder == destination or (folder.upper() == destination.upper() == "INBOX"):
+            raise ValueError("Unterschiedliche Quell- und Zielordner erforderlich")
+        quoted(folder)
+        target = quoted(destination)
+        # Use the raw ASCII server name from list_folders (modified UTF-7 where needed).
+        folder.encode("ascii")
+        destination.encode("ascii")
+        result = {"uid": uid, "uidvalidity": uidvalidity,
+                  "folder": folder, "destination": destination, "retry": False}
+        with mailbox(cfg, folder, readonly=False) as client:
+            validity = client.response("UIDVALIDITY")[1]
+            if not validity or validity[0] != uidvalidity.encode("ascii"):
+                raise ValueError("Ordner wurde neu aufgebaut; erneut suchen")
+            capabilities = b" ".join(checked(client.capability())).upper().split()
+            if b"MOVE" not in capabilities:
+                raise ValueError("Server unterstützt kein sicheres UID MOVE; keine Änderung vorgenommen")
+            found = checked(client.uid("search", None, "UID", uid))
+            if not found or uid.encode("ascii") not in (found[0] or b"").split():
+                return {**result, "status": "not_found"}
+            # RFC 6851 preserves message flags and does not expunge unrelated messages.
+            # Do not fall back after failure: the server may already have moved the message.
+            try:
+                status, _ = client.uid("MOVE", uid, target)
+            except (OSError, imaplib.IMAP4.error):
+                return {**result, "status": "unknown",
+                        "detail": "Quell- und Zielordner prüfen; nicht automatisch erneut verschieben."}
+            if status != "OK":
+                return {**result, "status": "unconfirmed",
+                        "detail": "Server hat das Verschieben nicht bestätigt. Ordner und Berechtigungen prüfen; nicht automatisch wiederholen."}
+            return {**result, "status": "moved",
+                    "detail": "Im Zielordner erneut suchen, um die neue UID zu erhalten."}
+
     def create_draft(to: list[str], subject: str, body: str,
                      cc: list[str] | None = None, bcc: list[str] | None = None) -> dict:
         """Prepare a plain-text email; does NOT send it. Show the complete returned draft to the user before requesting delivery. Attachments are not supported."""
@@ -249,5 +289,5 @@ def build_tools(cfg, draft_path):
         drafts.finish(draft_id, result["status"], result)
         return result
 
-    return {fn.__name__: fn for fn in (list_folders, search_mail, read_mail, create_draft, send_draft)}
+    return {fn.__name__: fn for fn in (list_folders, search_mail, read_mail, move_mail, create_draft, send_draft)}
 

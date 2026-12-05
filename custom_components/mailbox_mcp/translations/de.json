@@ -53,10 +53,10 @@
     "step": {
       "init": {
         "title": "Kontoberechtigungen",
-        "description": "Diese Einstellungen gelten nur für dieses Konto. Zugangsdaten bleiben unverändert. Die Aktionen Verschieben, Papierkorb und Gelesen-Status werden in separaten Erweiterungen ergänzt.",
+        "description": "Berechtigungen für dieses Konto ändern, ohne Zugangsdaten erneut einzugeben. Papierkorb und Gelesen-Status sind für spätere Versionen geplant.",
         "data": {
           "enable_send": "E-Mails senden erlauben",
-          "enable_move": "Verschieben erlauben (geplant)",
+          "enable_move": "Mails verschieben erlauben",
           "enable_trash": "In den Papierkorb verschieben erlauben (geplant)",
           "enable_mark_read": "Gelesen/Ungelesen ändern erlauben (geplant)"
         }
