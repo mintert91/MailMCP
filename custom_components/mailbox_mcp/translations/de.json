@@ -1,25 +1,41 @@
 {
-  "title": "Mailbox MCP",
+  "title": "Mail MCP",
   "config": {
     "step": {
       "user": {
-        "title": "Mailbox.org",
-        "description": "Mailbox.org Zugangsdaten eingeben (bei 2FA App-Passwort).",
+        "title": "E-Mail-Konto",
+        "description": "IMAP und SMTP konfigurieren. Bei 2FA ein App-Passwort verwenden.",
         "data": {
           "email": "E-Mail-Adresse",
           "password": "Passwort / App-Passwort",
           "sent_folder": "Gesendet-Ordner",
-          "enable_send": "Versand erlauben"
+          "enable_send": "Versand erlauben",
+          "imap_host": "IMAP host",
+          "imap_port": "IMAP port",
+          "imap_username": "IMAP username (optional)",
+          "smtp_host": "SMTP host",
+          "smtp_port": "SMTP port",
+          "smtp_security": "SMTP encryption",
+          "smtp_username": "SMTP username (optional)",
+          "smtp_password": "SMTP password (optional)"
         }
       },
       "reconfigure": {
-        "title": "Mailbox.org",
-        "description": "Mailbox.org Zugangsdaten eingeben (bei 2FA App-Passwort).",
+        "title": "E-Mail-Konto",
+        "description": "IMAP und SMTP konfigurieren. Bei 2FA ein App-Passwort verwenden.",
         "data": {
           "email": "E-Mail-Adresse",
           "password": "Passwort / App-Passwort",
           "sent_folder": "Gesendet-Ordner",
-          "enable_send": "Versand erlauben"
+          "enable_send": "Versand erlauben",
+          "imap_host": "IMAP host",
+          "imap_port": "IMAP port",
+          "imap_username": "IMAP username (optional)",
+          "smtp_host": "SMTP host",
+          "smtp_port": "SMTP port",
+          "smtp_security": "SMTP encryption",
+          "smtp_username": "SMTP username (optional)",
+          "smtp_password": "SMTP password (optional)"
         }
       }
     },
@@ -30,7 +46,8 @@
     },
     "abort": {
       "already_configured": "Mailbox MCP ist bereits eingerichtet.",
-      "reconfigure_successful": "Konfiguration aktualisiert."
+      "reconfigure_successful": "Konfiguration aktualisiert.",
+      "account_identity_changed": "Add a new integration entry to change account identity."
     }
   }
 }

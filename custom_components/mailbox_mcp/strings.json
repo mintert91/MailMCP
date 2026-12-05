@@ -1,25 +1,41 @@
 {
-  "title": "Mailbox MCP",
+  "title": "Mail MCP",
   "config": {
     "step": {
       "user": {
-        "title": "Mailbox.org",
-        "description": "Enter mailbox.org credentials (app password if using 2FA).",
+        "title": "Mail account",
+        "description": "Configure IMAP and SMTP. Use an app password if required.",
         "data": {
           "email": "Email address",
           "password": "Password / app password",
           "sent_folder": "Sent folder",
-          "enable_send": "Allow sending"
+          "enable_send": "Allow sending",
+          "imap_host": "IMAP host",
+          "imap_port": "IMAP port",
+          "imap_username": "IMAP username (optional)",
+          "smtp_host": "SMTP host",
+          "smtp_port": "SMTP port",
+          "smtp_security": "SMTP encryption",
+          "smtp_username": "SMTP username (optional)",
+          "smtp_password": "SMTP password (optional)"
         }
       },
       "reconfigure": {
-        "title": "Mailbox.org",
-        "description": "Enter mailbox.org credentials (app password if using 2FA).",
+        "title": "Mail account",
+        "description": "Configure IMAP and SMTP. Use an app password if required.",
         "data": {
           "email": "Email address",
           "password": "Password / app password",
           "sent_folder": "Sent folder",
-          "enable_send": "Allow sending"
+          "enable_send": "Allow sending",
+          "imap_host": "IMAP host",
+          "imap_port": "IMAP port",
+          "imap_username": "IMAP username (optional)",
+          "smtp_host": "SMTP host",
+          "smtp_port": "SMTP port",
+          "smtp_security": "SMTP encryption",
+          "smtp_username": "SMTP username (optional)",
+          "smtp_password": "SMTP password (optional)"
         }
       }
     },
@@ -30,7 +46,8 @@
     },
     "abort": {
       "already_configured": "Mailbox MCP is already configured.",
-      "reconfigure_successful": "Configuration updated."
+      "reconfigure_successful": "Configuration updated.",
+      "account_identity_changed": "Add a new integration entry to change account identity."
     }
   }
 }

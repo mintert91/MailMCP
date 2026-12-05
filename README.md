@@ -1,15 +1,57 @@
-# Mailbox MCP
+# Mail MCP for Home Assistant
 
-Home Assistant Integration für mailbox.org. Kein Add-on oder Docker erforderlich. Der native HA-MCP-Server übernimmt OAuth und Refresh-Tokens über Nabu Casa.
+Connect your email accounts to MCP clients through Home Assistant. Mail MCP is a standalone custom integration for standard IMAP and authenticated SMTP servers, including mailbox.org and other providers that offer password or app-password access. No separate add-on, container or public mail-server port is required.
 
-1. Privates Repository als ZIP herunterladen: https://github.com/mintert91/MailMCP/archive/refs/heads/main.zip (bei GitHub anmelden). Den enthaltenen Ordner `custom_components/mailbox_mcp` nach `/config/custom_components/mailbox_mcp` kopieren. HACS und der Marketplace unterstützen keine privaten Repositories. Falls du das Repository später öffentlich machst, kannst du es als benutzerdefinierte Integration im Marketplace hinzufügen.
-2. Home Assistant neu starten (Core 2026.12 oder neuer).
-3. Native Integration Model Context Protocol aktivieren.
-4. Einstellungen → Geräte & Dienste → Integration hinzufügen → Mailbox MCP. Mailadresse, Passwort (bei 2FA App-Passwort), Gesendet-Ordner und Versandfreigabe eingeben. IMAP und optional SMTP werden ohne Versand geprüft.
-5. ChatGPT: MCP-URL `https://DEINE-ADRESSE.ui.nabu.casa/api/mcp/mailbox_mcp`, OAuth, Anmeldung als HA-Administrator.
+## Installation
 
-Mail-Werkzeuge: Ordner auflisten, suchen, lesen, Textentwurf erstellen und versenden. Versand erst auf ausdrücklichen Nutzerauftrag; diese Regel ist keine technisch verifizierte menschliche Freigabe. Persistenter Schutz vor doppeltem Versand eines Entwurfs; unbekannte Zustellung vor erneuten Versuchen prüfen. Ein Postfach, ASCII-Suchfilter, keine Anhänge. Zugriff für aktive HA-Administratoren; OAuth hat die Rechte des HA-Benutzers, keinen isolierten Mail-Scope. Der HA-Haupt-MCP-Endpunkt kann Mail-Werkzeuge ebenfalls anbieten, wenn alle APIs freigegeben sind. Zugangsdaten im HA-Konfigurationseintrag, Entwürfe in .storage; Backups schützen.
+Requires Home Assistant Core 2026.12 or newer with the native Model Context Protocol integration configured.
 
-Umstieg von 0.2: altes Add-on stoppen, Integration neu konfigurieren; alte Entwürfe werden nicht übernommen.
+1. In **Settings → Marketplace**, open custom repositories and add `https://github.com/mintert91/MailMCP` as an integration.
+2. Install **Mail MCP** and restart Home Assistant if prompted.
+3. Open **Settings → Devices & services → Add integration → Mail MCP**.
+4. Configure an email account. Repeat **Add integration** for every additional account; each has its own configuration and draft database. Use **Reconfigure** to change settings or credentials.
 
-Tests: `python -m unittest discover -s tests -v`. Live-Test in Home Assistant noch ausstehend.
+Alternatively, copy the `custom_components/mailbox_mcp` directory into your Home Assistant configuration directory under `custom_components/` and restart.
+
+## Account configuration
+
+| Setting | Description |
+| --- | --- |
+| Email address | Sender address |
+| IMAP host / port | Incoming server, implicit TLS (usually 993) |
+| IMAP username | Optional; defaults to email address |
+| Password | IMAP password or provider-specific app password |
+| SMTP host / port | Outgoing server (usually 465 or 587) |
+| SMTP encryption | Implicit TLS or STARTTLS; certificate verification enabled |
+| SMTP username / password | Optional; defaults to IMAP credentials |
+| Sent folder | IMAP folder for a copy of outgoing messages |
+| Allow sending | Disable to make the account read-only |
+
+Provider-specific OAuth for mail servers is not implemented; use a compatible app password if required. The integration checks IMAP and, if enabled, SMTP login without sending a message.
+
+## Connect an MCP client
+
+Use `https://YOUR-HOME-ASSISTANT-HOST/api/mcp/mailbox_mcp` (including a Nabu Casa remote URL) with OAuth authentication. Use an active Home Assistant administrator account. Home Assistant manages access and refresh tokens.
+
+| Tool suffix | Purpose |
+| --- | --- |
+| list_accounts | Discover account IDs and addresses |
+| list_folders | List IMAP folders |
+| search_mail | Search by sender, subject, text, date or unread status |
+| read_mail | Read by UID and UIDVALIDITY without marking as read |
+| create_draft | Prepare a plain-text message with To, CC and BCC |
+| send_draft | Send an existing draft using its ID and confirmation |
+
+Every mail operation requires an explicit account ID. Do not reuse message identifiers or draft IDs across accounts. Show the complete draft to the user before sending. This is a client instruction, not a cryptographically verified human approval.
+
+## Privacy and limitations
+
+Credentials are saved in Home Assistant configuration entries, not in the repository. Drafts are stored separately for each account under .storage. Protect Home Assistant backups. All active HA administrators can access the configured mail accounts; native OAuth grants HA user permissions, not a mail-only scope. The main MCP endpoint may also offer these tools if all APIs are enabled.
+
+Transport uses verified TLS. Search filters currently support ASCII only; mail bodies support Unicode. Sending attachments and downloading attachments are not supported. Delivery is not automatically retried after an uncertain outcome.
+
+## Development
+
+Run `python -m unittest discover -s tests -v`. Real Home Assistant contract tests require the corresponding Core version. Live mailbox and Nabu Casa validation is still required.
+
+Previous versions used a separate add-on; stop it and reconfigure the integration when migrating. Drafts from the old add-on are not imported.

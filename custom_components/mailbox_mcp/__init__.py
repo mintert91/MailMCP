@@ -1,6 +1,6 @@
 from homeassistant.helpers import llm
 from homeassistant.exceptions import ConfigEntryNotReady
-from .client import MailboxClient, configuration
+from .client import MailboxClient, AccountRouter, configuration
 from .mail import build_tools
 from .const import DOMAIN
 from .llm import MailboxAPI
@@ -10,10 +10,19 @@ async def async_setup_entry(hass, entry):
         raise ConfigEntryNotReady("Reconfigure legacy Mailbox MCP entry")
     cfg = configuration(entry.data)
     tools = await hass.async_add_executor_job(build_tools, cfg, hass.config.path(".storage", f"mailbox_mcp_{entry.entry_id}.sqlite3"))
-    api = MailboxAPI(hass=hass, id=DOMAIN, name="Mailbox MCP", requires_admin=True)
-    api.client = MailboxClient(hass, tools)
-    entry.async_on_unload(llm.async_register_api(hass, api))
+    if DOMAIN not in hass.data:
+        router = AccountRouter()
+        api = MailboxAPI(hass=hass, id=DOMAIN, name="Mail MCP", requires_admin=True)
+        api.client = router
+        hass.data[DOMAIN] = (router, llm.async_register_api(hass, api))
+    router, _ = hass.data[DOMAIN]
+    router.accounts[entry.entry_id] = (cfg["email"], cfg["enable_send"], MailboxClient(hass, tools))
     return True
 
 async def async_unload_entry(hass, entry):
+    router, unregister = hass.data[DOMAIN]
+    router.accounts.pop(entry.entry_id, None)
+    if not router.accounts:
+        unregister()
+        del hass.data[DOMAIN]
     return True

@@ -37,7 +37,7 @@ def mailbox(cfg, folder=None):
     client = imaplib.IMAP4_SSL(cfg["imap_host"], int(cfg["imap_port"]),
                               ssl_context=ssl.create_default_context(), timeout=30)
     try:
-        client.login(cfg["email"], cfg["password"])
+        client.login(cfg.get("imap_username") or cfg["email"], cfg["password"])
         if folder is not None:
             checked(client.select(quoted(folder), readonly=True))
         yield client
@@ -46,6 +46,20 @@ def mailbox(cfg, folder=None):
             client.logout()
         except (OSError, imaplib.IMAP4.error):
             pass
+
+
+@contextmanager
+def smtp_connection(cfg):
+    context = ssl.create_default_context()
+    if cfg.get("smtp_security", "tls") == "starttls":
+        with smtplib.SMTP(cfg["smtp_host"], int(cfg["smtp_port"]), timeout=30) as smtp:
+            smtp.ehlo()
+            smtp.starttls(context=context)
+            smtp.ehlo()
+            yield smtp
+    else:
+        with smtplib.SMTP_SSL(cfg["smtp_host"], int(cfg["smtp_port"]), context=context, timeout=30) as smtp:
+            yield smtp
 
 
 def parse_message(raw, uid, validity, folder, full=False):
@@ -212,9 +226,8 @@ def build_tools(cfg, draft_path):
         msg.set_content(payload["body"])
         recipients = list(dict.fromkeys(payload["to"] + payload["cc"] + payload["bcc"]))
         try:
-            with smtplib.SMTP_SSL(cfg["smtp_host"], int(cfg["smtp_port"]),
-                                  context=ssl.create_default_context(), timeout=30) as smtp:
-                smtp.login(cfg["email"], cfg["password"])
+            with smtp_connection(cfg) as smtp:
+                smtp.login(cfg.get("smtp_username") or cfg.get("imap_username") or cfg["email"], cfg.get("smtp_password") or cfg["password"])
                 refused = smtp.send_message(msg, from_addr=cfg["email"], to_addrs=recipients)
         except Exception:
             # A disconnect after DATA can mean delivery succeeded. Never retry automatically.

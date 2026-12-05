@@ -1,7 +1,7 @@
 {
   "domain": "mailbox_mcp",
-  "name": "Mailbox MCP",
-  "version": "0.3.0",
+  "name": "Mail MCP",
+  "version": "0.4.0",
   "config_flow": true,
   "dependencies": [
     "mcp_server"
