@@ -102,3 +102,15 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         accounts = (await router.call("list_accounts", {}))["structuredContent"]["accounts"]
         self.assertFalse(accounts[1]["enable_send"])
         self.assertTrue(accounts[0]["permissions"]["enable_move"])
+
+
+class TrashOptionsTests(unittest.TestCase):
+    def test_trash_folder_option_preserves_flags_and_rejects_credentials(self):
+        from mailbox_options_test.permissions import account_options
+        result = account_options({"password": "secret"}, {"enable_trash": True}, {"trash_folder": "Deleted Items"})
+        self.assertTrue(result["enable_trash"])
+        self.assertEqual(result["trash_folder"], "Deleted Items")
+        self.assertNotIn("password", result)
+        for submitted in [{"password": "secret"}, {"trash_folder": "A\r\nLOGOUT"}, {"trash_folder": 4}]:
+            with self.assertRaises(ValueError):
+                account_options({}, {}, submitted)

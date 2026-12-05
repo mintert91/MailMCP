@@ -53,12 +53,13 @@
     "step": {
       "init": {
         "title": "Account permissions",
-        "description": "Change permissions for this account without entering credentials again. Trash and read-status actions are planned for later versions.",
+        "description": "Change permissions without entering credentials again. Trash: raw IMAP folder name from list_folders (ASCII/modified UTF-7). Read-status actions are still planned.",
         "data": {
           "enable_send": "Allow sending email",
           "enable_move": "Allow moving mail",
-          "enable_trash": "Allow moving messages to Trash (planned)",
-          "enable_mark_read": "Allow read/unread changes (planned)"
+          "enable_trash": "Allow moving mail to Trash",
+          "enable_mark_read": "Allow read/unread changes (planned)",
+          "trash_folder": "Trash folder (empty: detect automatically)"
         }
       }
     },
