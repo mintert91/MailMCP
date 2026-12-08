@@ -19,6 +19,8 @@ from email.utils import formatdate, make_msgid
 from pathlib import Path
 from typing import Literal
 
+from .approval import approval_request, verify_approval
+
 MAX_MESSAGE = 10 * 1024 * 1024
 MAX_ATTACHMENT = 5 * 1024 * 1024
 MAX_CHUNK = 48 * 1024
@@ -242,7 +244,7 @@ class Drafts:
         return {"draft_id": ident, **payload, "expires_in_seconds": 86400,
                 "next_step": "Entwurf dem Nutzer zeigen. Nur nach dessen Versandauftrag send_draft aufrufen."}
 
-    def claim(self, ident):
+    def claim(self, ident, authorize):
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT payload, status, created, result FROM drafts WHERE id = ?", (ident,)).fetchone()
@@ -252,8 +254,11 @@ class Drafts:
                 return None, {"status": row[1], "detail": row[3], "retry": False}
             if row[2] < time.time() - 86400:
                 raise ValueError("Entwurf abgelaufen")
+            payload = json.loads(row[0])
+            if not authorize(payload):
+                raise ValueError("A valid independent approval for this exact draft is required")
             db.execute("UPDATE drafts SET status = 'sending' WHERE id = ?", (ident,))
-            return json.loads(row[0]), None
+            return payload, None
 
     def finish(self, ident, status, result):
         with self.db() as db:
@@ -602,14 +607,30 @@ def build_tools(cfg, draft_path):
             raise ValueError("Ungültiger Betreff")
         if len(body.encode()) > 100000:
             raise ValueError("Text überschreitet 100 KB")
-        return drafts.create({"from": cfg["email"], "to": to, "cc": cc or [], "bcc": bcc or [],
-                              "subject": subject, "body": body})
+        payload = {"from": cfg["email"], "to": to, "cc": cc or [], "bcc": bcc or [],
+                   "subject": subject, "body": body}
+        result = drafts.create(payload)
+        result["approval_request"] = approval_request(cfg.get("approval_scope", ""), result["draft_id"], payload)
+        result["next_step"] = "Review and authorize the exact approval request with the separate local signer. Never run the signer through the assistant."
+        return result
 
-    def send_draft(draft_id: str, confirmation: Literal["SEND"]) -> dict:
-        """Send the previously displayed draft ONLY after explicit user authorization. confirmation must be SEND. Repeated calls never resubmit the same draft. Unknown delivery must be checked in the mailbox before creating another draft."""
-        if not cfg["enable_send"] or confirmation != "SEND":
+    def send_draft(draft_id: str, confirmation: str) -> dict:
+        """Consume an independent signed approval at most once. Never generate approval via MCP."""
+        if not cfg["enable_send"]:
             raise ValueError("Versand nicht freigegeben")
-        payload, previous = drafts.claim(draft_id)
+        scope = cfg.get("approval_scope")
+        key_path = cfg.get("approval_key_path")
+        if not scope or not key_path:
+            raise ValueError("Sending disabled until an independent approval key is configured")
+        try:
+            with Path(key_path).open(encoding="ascii") as key_file:
+                key = key_file.read(129)
+        except (OSError, UnicodeError):
+            raise ValueError("Sending disabled until an independent approval key is configured") from None
+        payload, previous = drafts.claim(
+            draft_id, lambda payload: verify_approval(
+                key, approval_request(scope, draft_id, payload), confirmation)
+        )
         if previous:
             return previous
         if payload["from"] != cfg["email"]:
