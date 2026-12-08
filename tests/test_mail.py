@@ -114,6 +114,7 @@ class MailTests(unittest.TestCase):
         raw = b"Subject: Test\r\nFrom: a@example.org\r\nContent-Type: text/plain\r\n\r\nHello"
         with patch.object(app, "mailbox") as imap:
             client = imap.return_value.__enter__.return_value
+            client.select.return_value = ("OK", [b"2"])
             client.response.return_value = ("UIDVALIDITY", [b"123"])
             client.uid.side_effect = [("OK", [b"7 8"]), ("OK", [(b"metadata", raw)]),
                                       ("OK", [b"8 (RFC822.SIZE 100)"]), ("OK", [(b"metadata", raw)])]

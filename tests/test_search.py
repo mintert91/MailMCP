@@ -1,5 +1,4 @@
 """Search filters and pagination without real mail accounts."""
-from contextlib import contextmanager
 from pathlib import Path
 import tempfile
 import unittest
@@ -82,17 +81,59 @@ class SearchTests(unittest.TestCase):
 
     def test_all_folders_and_failure(self):
         self.client.list.return_value = ("OK", [b'(\\Noselect) "/" "Parent"', b'() "/" "INBOX"', b'() "/" "Archive"'])
-        @contextmanager
-        def open_folder(cfg, folder=None):
-            if folder == "Archive":
-                raise OSError()
-            yield self.client
-        self.mailbox.side_effect = open_folder
+        self.client.select.side_effect = [("NO", []), ("OK", [b"3"])]
         r = self.search(all_folders=True)
         self.assertEqual(r["total"], 3)
         self.assertEqual(r["errors"][0]["folder"], "Archive")
         self.assertTrue(r["partial"])
         self.assertTrue(all(m["folder"] == "INBOX" for m in r["messages"]))
+
+    def test_multi_folder_uses_one_connection_and_batches_page(self):
+        def query(command, *args):
+            if command == "search":
+                return "OK", [b"2 10 3"]
+            self.assertEqual(args[0], b"10,3,2")
+            self.assertIn("UID BODY.PEEK", args[1])
+            return "OK", [(b"1 (UID 2 BODY[HEADER.FIELDS", b"Subject: two\r\n\r\n"),
+                          (b"3 (UID 10 BODY[HEADER.FIELDS", b"Subject: ten\r\n\r\n"),
+                          (b"2 (UID 3 BODY[HEADER.FIELDS", b"Subject: three\r\n\r\n")]
+        self.client.uid.side_effect = query
+        self.client.response.side_effect = [
+            ("UIDVALIDITY", [b"123"]), ("UIDVALIDITY", [b"456"])]
+        r = self.search(folders=["INBOX", "Archive"], limit=3)
+        self.mailbox.assert_called_once_with(CFG)
+        self.assertEqual(self.client.select.call_count, 2)
+        self.assertTrue(all(c.kwargs == {"readonly": True}
+                            for c in self.client.select.call_args_list))
+        self.assertEqual(self.client.uid.call_count, 3)
+        self.assertEqual(r["total"], 6)
+        self.assertEqual(r["next_offset"], 3)
+        self.assertFalse(r["partial"])
+        self.assertEqual([(m["uid"], m["subject"], m["uidvalidity"]) for m in r["messages"]],
+                         [("10", "ten", "123"), ("3", "three", "123"), ("2", "two", "123")])
+
+    def test_missing_batch_header_falls_back_only_for_missing_uid(self):
+        def query(command, *args):
+            if command == "search":
+                return "OK", [b"2 10 3"]
+            if args[0] == b"10,3":
+                return "OK", [(b"3 (UID 10 BODY[HEADER.FIELDS", b"Subject: ten\r\n\r\n")]
+            self.assertEqual(args[0], b"3")
+            return "NO", []
+        self.client.uid.side_effect = query
+        r = self.search(limit=2)
+        self.assertEqual([m["uid"] for m in r["messages"]], ["10"])
+        self.assertTrue(r["partial"])
+        self.assertEqual(r["errors"], [{"folder": "INBOX", "uid": "3", "error": "Message header unavailable"}])
+        self.assertEqual(r["next_offset"], 2)
+
+    def test_reconnect_after_aborted_folder_selection(self):
+        self.client.select.side_effect = [
+            ("OK", [b"3"]), app.imaplib.IMAP4.abort("lost"), ("OK", [b"3"])]
+        r = self.search(folders=["INBOX", "Archive"], limit=1)
+        self.assertEqual(self.mailbox.call_count, 2)
+        self.assertEqual(r["total"], 6)
+        self.assertFalse(r["partial"])
 
     def test_validation_before_connection(self):
         for args in [{"since": "2026-02-30"}, {"since": "2026-02-01", "before": "2026-02-01"},
