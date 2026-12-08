@@ -19,7 +19,7 @@ from email.utils import formatdate, make_msgid
 from pathlib import Path
 from typing import Literal
 
-from .approval import approval_request, verify_approval
+from .approval import action_request, approval_request, verify_approval
 
 MAX_MESSAGE = 10 * 1024 * 1024
 MAX_ATTACHMENT = 5 * 1024 * 1024
@@ -192,6 +192,41 @@ class Drafts:
         with self.db() as db:
             db.execute("UPDATE drafts SET status = ?, result = ?, payload = '{}' WHERE id = ?",
                        (status, json.dumps(result), ident))
+
+
+def approval_key(cfg):
+    key_path = cfg.get("approval_key_path")
+    if not cfg.get("approval_scope") or not key_path:
+        raise ValueError("An independent approval key is required")
+    try:
+        with Path(key_path).open(encoding="ascii") as key_file:
+            return key_file.read(129)
+    except (OSError, UnicodeError):
+        raise ValueError("An independent approval key is required") from None
+
+
+def authorize_imap_action(drafts, cfg, action, arguments, approval_id, confirmation):
+    """Atomically consume approval bound to the exact account and arguments."""
+    payload = {"action": action, "arguments": arguments}
+    scope = cfg.get("approval_scope", "")
+    if not approval_id and not confirmation:
+        if not scope:
+            raise ValueError("Account approval scope missing")
+        ident = drafts.create(payload)["draft_id"]
+        return {"status": "approval_required", "approval_id": ident,
+                "approval_request": action_request(scope, ident, payload),
+                "next_step": "Review the exact operation with the separate local signer."}
+    if not approval_id or not confirmation:
+        raise ValueError("Provide both approval_id and independent confirmation")
+    key = approval_key(cfg)
+    _, previous = drafts.claim(
+        approval_id,
+        lambda stored: stored == payload and verify_approval(
+            key, action_request(scope, approval_id, payload), confirmation)
+    )
+    if previous:
+        return {"status": "approval_already_used", "retry": False}
+    return None
 
 
 def build_tools(cfg, draft_path):
@@ -443,13 +478,20 @@ def build_tools(cfg, draft_path):
             return {**result, "status": "moved",
                     "detail": "Im Zielordner erneut suchen, um die neue UID zu erhalten."}
 
-    def move_mail(uid: str, uidvalidity: str, folder: str, destination: str) -> dict:
+    def move_mail(uid: str, uidvalidity: str, folder: str, destination: str,
+                   approval_id: str = "", confirmation: str = "") -> dict:
         """Move one message within this account using UID MOVE."""
         if cfg.get("enable_move") is not True:
             raise ValueError("Verschieben ist deaktiviert")
+        pending = authorize_imap_action(
+            drafts, cfg, "move_mail", {"uid": uid, "uidvalidity": uidvalidity,
+            "folder": folder, "destination": destination}, approval_id, confirmation)
+        if pending is not None:
+            return pending
         return move_message(uid, uidvalidity, folder, destination)
 
-    def trash_mail(uid: str, uidvalidity: str, folder: str) -> dict:
+    def trash_mail(uid: str, uidvalidity: str, folder: str,
+                   approval_id: str = "", confirmation: str = "") -> dict:
         """Move one message to this account's Trash; never permanently delete."""
         if cfg.get("enable_trash") is not True:
             raise ValueError("Papierkorb-Aktion ist deaktiviert")
@@ -473,9 +515,15 @@ def build_tools(cfg, draft_path):
                 destination = candidates.pop()
         if folder == destination or (folder.upper() == destination.upper() == "INBOX"):
             raise ValueError("Nachricht liegt bereits im Papierkorb; endgültiges Löschen ist nicht erlaubt")
+        pending = authorize_imap_action(
+            drafts, cfg, "trash_mail", {"uid": uid, "uidvalidity": uidvalidity,
+            "folder": folder, "destination": destination}, approval_id, confirmation)
+        if pending is not None:
+            return pending
         return move_message(uid, uidvalidity, folder, destination)
 
-    def mark_mail_read(uid: str, uidvalidity: str, folder: str, read: bool) -> dict:
+    def mark_mail_read(uid: str, uidvalidity: str, folder: str, read: bool,
+                   approval_id: str = "", confirmation: str = "") -> dict:
         """Set or clear only Seen for one message; repeat requests are idempotent."""
         if cfg.get("enable_mark_read") is not True:
             raise ValueError("Ändern des Gelesen-Status ist deaktiviert")
@@ -488,6 +536,11 @@ def build_tools(cfg, draft_path):
             raise ValueError("Quellordner erforderlich")
         quoted(folder)
         folder.encode("ascii")
+        pending = authorize_imap_action(
+            drafts, cfg, "mark_mail_read", {"uid": uid, "uidvalidity": uidvalidity,
+            "folder": folder, "read": read}, approval_id, confirmation)
+        if pending is not None:
+            return pending
         result = {"uid": uid, "uidvalidity": uidvalidity, "folder": folder,
                   "requested_read": read, "retry": False}
         with mailbox(cfg, folder, readonly=False) as client:
@@ -543,16 +596,9 @@ def build_tools(cfg, draft_path):
         if not cfg["enable_send"]:
             raise ValueError("Versand nicht freigegeben")
         scope = cfg.get("approval_scope")
-        key_path = cfg.get("approval_key_path")
-        if not scope or not key_path:
-            raise ValueError("Sending disabled until an independent approval key is configured")
-        try:
-            with Path(key_path).open(encoding="ascii") as key_file:
-                key = key_file.read(129)
-        except (OSError, UnicodeError):
-            raise ValueError("Sending disabled until an independent approval key is configured") from None
+        key = approval_key(cfg)
         payload, previous = drafts.claim(
-            draft_id, lambda payload: verify_approval(
+            draft_id, lambda payload: "from" in payload and verify_approval(
                 key, approval_request(scope, draft_id, payload), confirmation)
         )
         if previous:

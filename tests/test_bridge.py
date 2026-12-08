@@ -44,6 +44,15 @@ class HomeAssistantContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(instance.api.id, "mailbox_mcp")
         self.assertTrue(instance.api.requires_admin)
 
+    async def test_readonly_api_has_only_explicitly_allowed_tools(self):
+        sys.path.insert(0, str(ROOT))
+        from custom_components.mailbox_mcp.llm import MailboxAPI
+        api = MailboxAPI(hass=object(), id="mailbox_mcp_readonly", name="Read only", requires_admin=True)
+        instance = await api.async_get_api_instance(object())
+        self.assertEqual({tool.operation for tool in instance.tools},
+                         {"list_accounts", "list_folders", "search_mail", "read_mail", "read_attachment"})
+        self.assertTrue(all(tool.annotations.read_only for tool in instance.tools))
+
     async def test_admin_guard_and_error_propagation(self):
         sys.path.insert(0, str(ROOT))
         from custom_components.mailbox_mcp.llm import make_tools

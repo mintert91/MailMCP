@@ -16,6 +16,11 @@ def approval_request(account, draft_id, payload):
     return {"purpose": PURPOSE, "account": account, "draft_id": draft_id, "message": payload}
 
 
+def action_request(account, approval_id, payload):
+    return {"purpose": "mailbox_mcp/imap_action/v1", "account": account,
+            "approval_id": approval_id, **payload}
+
+
 def signing_bytes(request, issued):
     signed = {**request, "issued": issued}
     return json.dumps(signed, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")

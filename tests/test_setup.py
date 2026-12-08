@@ -47,12 +47,14 @@ class SetupTests(unittest.IsolatedAsyncioTestCase):
                     entries = [types.SimpleNamespace(entry_id=str(i), data={"email": "test@example.org", "enable_send": True}, options={}, add_update_listener=Mock(return_value=Mock()), async_on_unload=Mock()) for i in range(2)]
                     for entry in entries:
                         self.assertTrue(await integration.async_setup_entry(hass, entry))
-                    register.assert_called_once()
+                    self.assertEqual(register.call_count, 2)
+                    self.assertEqual({c.args[1].id for c in register.call_args_list},
+                                     {"mailbox_mcp", "mailbox_mcp_readonly"})
                     self.assertEqual(len(hass.data["mailbox_mcp"][0].accounts), 2)
                     await integration.async_unload_entry(hass, entries[0])
                     unregister.assert_not_called()
                     await integration.async_unload_entry(hass, entries[1])
-                    unregister.assert_called_once()
+                    self.assertEqual(unregister.call_count, 2)
                     self.assertNotIn("mailbox_mcp", hass.data)
                 finally:
                     for key in list(sys.modules):

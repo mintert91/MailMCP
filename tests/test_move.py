@@ -11,6 +11,10 @@ class MoveTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.cfg = {**CFG, 'enable_move': True}
+        # These tests cover the IMAP protocol after the independent gate.
+        approval = patch.object(app, "authorize_imap_action", return_value=None)
+        approval.start()
+        self.addCleanup(approval.stop)
         self.tools = app.build_tools(self.cfg, Path(self.tmp.name) / 'drafts.db')
         self.mock = patch.object(app, 'mailbox')
         self.mailbox = self.mock.start()

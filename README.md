@@ -18,7 +18,21 @@ verifies the signature before contacting SMTP and atomically claims the draft.
 Unknown delivery is not retried. Sending stays blocked without an enrolled key;
 reading and preparing drafts do not require one.
 
-**Other connectors are a separate trust boundary.** MailMCP cannot stop another
+**IMAP changes also require one-time approval.** For move, Trash, or read-state,
+call the tool first without a confirmation. It returns an approval request
+that identifies the exact account, operation, folder, UID and UIDVALIDITY, and
+the reviewed destination or read state. Verify these against the message you
+intend to change, then use the same local signer. Call the original tool with
+unchanged arguments plus the returned `approval_id` and signed `confirmation`.
+A fresh approval is required for a different action; do not retry an uncertain
+IMAP outcome without checking first.
+
+**Other connectors are a separate trust boundary.** The standalone endpoint
+`/api/mcp/mailbox_mcp_readonly` exposes only account/folder listing, search and
+reading mail or permitted attachments. Use it in an isolated client context
+without other write-capable integrations. It is not a narrower Home Assistant
+OAuth token and does not restrict another independently connected endpoint.
+MailMCP cannot stop another
 integration from accepting a command. Keep mail-reading workflows separate from
 Home Assistant write tools (including restart), or require an independent
 human approval on those tools. Do not grant the mail client configuration or
