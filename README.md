@@ -1,5 +1,8 @@
 # Mail MCP for Home Assistant
 
+[![CI](https://github.com/mintert91/MailMCP/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/mintert91/MailMCP/actions/workflows/test.yml?query=branch%3Amain)
+[![Latest release](https://img.shields.io/github/v/release/mintert91/MailMCP)](https://github.com/mintert91/MailMCP/releases/latest)
+
 ![Mail MCP icon](custom_components/mailbox_mcp/brand/icon.png)
 
 Connect your email accounts to MCP clients through Home Assistant. Mail MCP is a standalone custom integration for standard IMAP and authenticated SMTP servers, including mailbox.org and other providers that offer password or app-password access. No separate add-on, container or public mail-server port is required.
