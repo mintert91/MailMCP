@@ -79,7 +79,7 @@ Alternatively, copy the `custom_components/mailbox_mcp` directory into your Home
 | SMTP encryption | Implicit TLS or STARTTLS; certificate verification enabled |
 | SMTP username / password | Optional; defaults to IMAP credentials |
 | Sent folder | IMAP folder for a copy of outgoing messages |
-| Allow sending | Disable to make the account read-only |
+| Allow sending | Disabling this option only blocks SMTP sending. Move, Trash and Seen are configured separately. For a read-only tool catalog, use the [dedicated MCP endpoint](#security-mail-is-data-never-authorization). |
 
 Provider-specific OAuth for mail servers is not implemented; use a compatible app password if required. The integration checks IMAP and, if enabled, SMTP login without sending a message.
 
