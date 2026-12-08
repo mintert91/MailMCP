@@ -109,8 +109,21 @@ def search_mailboxes(cfg, *, reuse):
         yield open_folder
 
 
-SEARCH_HEADERS = "BODY.PEEK[HEADER.FIELDS (SUBJECT FROM TO CC DATE MESSAGE-ID)]"
+MAX_SEARCH_HEADER_BYTES = 16 * 1024
+SEARCH_HEADERS = (
+    "BODY.PEEK[HEADER.FIELDS (SUBJECT FROM TO CC DATE MESSAGE-ID)]"
+    f"<0.{MAX_SEARCH_HEADER_BYTES}>"
+)
 FETCH_UID = re.compile(rb"(?:^|[ (])UID ([0-9]+)(?=[ )]|$)", re.IGNORECASE)
+
+
+def checked_search_header(header):
+    if not isinstance(header, bytes):
+        raise ValueError("Missing header")
+    # At the boundary the last field may be cut; do not parse it as complete.
+    if len(header) >= MAX_SEARCH_HEADER_BYTES:
+        raise ValueError("Header exceeded the search limit")
+    return header
 
 
 def search_page_headers(client, page):
@@ -385,9 +398,8 @@ def build_tools(cfg, draft_path):
                                 if header is None:
                                     data = checked(client.uid("fetch", uid, f"({SEARCH_HEADERS})"))
                                     header = next((item[1] for item in data if isinstance(item, tuple)), None)
-                                if header is None:
-                                    raise ValueError("Missing header")
-                                messages.append(parse_message(header, uid.decode(), validity, name))
+                                messages.append(parse_message(
+                                    checked_search_header(header), uid.decode(), validity, name))
                             except (OSError, imaplib.IMAP4.error, ValueError):
                                 failures.append({"folder": name, "uid": uid.decode(), "error": "Message header unavailable"})
                 except SearchError as err:

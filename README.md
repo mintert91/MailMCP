@@ -158,3 +158,7 @@ changes or folder failures can shift offsets. Inspect `partial` and `errors`
 before relying on totals or continuing a partial search. Every MCP result
 message includes account_id, folder, UID and UIDVALIDITY. Search never marks
 mail read, and does not search attachment contents.
+
+Search fetches at most 16 KiB of selected header fields per result. If a header
+reaches the limit, that result is reported as partial instead of being decoded
+as a complete header. Reading a selected message has its own existing limit.

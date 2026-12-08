@@ -135,6 +135,28 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(r["total"], 6)
         self.assertFalse(r["partial"])
 
+    def test_search_bounds_header_fetch_and_rejects_truncated_headers(self):
+        def query(command, *args):
+            if command == "search":
+                return "OK", [b"7 8"]
+            self.assertIn(f"<0.{app.MAX_SEARCH_HEADER_BYTES}>", args[1])
+            oversized = b"x" * app.MAX_SEARCH_HEADER_BYTES
+            good = b"Subject: good\r\n\r\n"
+            if args[0] == b"8,7":
+                return "OK", [(b"2 (UID 8", oversized), (b"1 (UID 7", good)]
+            self.assertEqual(args[0], b"8")
+            return "OK", [(b"metadata", oversized)]
+        self.client.uid.side_effect = query
+        r = self.search(limit=2)
+        self.assertEqual([msg["uid"] for msg in r["messages"]], ["7"])
+        self.assertTrue(r["partial"])
+        self.assertEqual(r["errors"][0]["uid"], "8")
+        self.client.uid.reset_mock()
+        r = self.search(limit=1)
+        self.assertTrue(r["partial"])
+        self.assertEqual(len(r["messages"]), 0)
+        self.assertEqual(self.client.uid.call_count, 2)
+
     def test_validation_before_connection(self):
         for args in [{"since": "2026-02-30"}, {"since": "2026-02-01", "before": "2026-02-01"},
                      {"unread_only": True, "read_state": "read"}, {"text": "foo\r\nALL"},
