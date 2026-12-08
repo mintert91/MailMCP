@@ -11,6 +11,9 @@ async def async_setup_entry(hass, entry):
         raise ConfigEntryNotReady("Reconfigure legacy Mailbox MCP entry")
     current_permissions = lambda: account_permissions(entry.data, entry.options)
     cfg = configuration({**entry.data, **current_permissions(), "trash_folder": entry.options.get("trash_folder", "")})
+    cfg["approval_scope"] = entry.entry_id
+    cfg["approval_key_path"] = hass.config.path(
+        ".storage", f"mailbox_mcp_{entry.entry_id}.approval.pub")
     tools = await hass.async_add_executor_job(build_tools, cfg, hass.config.path(".storage", f"mailbox_mcp_{entry.entry_id}.sqlite3"))
     if DOMAIN not in hass.data:
         router = AccountRouter()

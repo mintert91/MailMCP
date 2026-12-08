@@ -9,7 +9,15 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components/mailbox_mcp"))
-import mail as app
+name = "mailbox_core_test"
+pkg = types.ModuleType(name)
+pkg.__path__ = [sys.path[0]]
+sys.modules[name] = pkg
+from mailbox_core_test import mail as app
+from mailbox_core_test.approval import signing_bytes
+import base64
+import time
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 
 CFG = {"email": "me@example.org", "password": "secret", "api_token": "a" * 40,
@@ -33,7 +41,53 @@ class MailTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.tools = app.build_tools(CFG.copy(), Path(self.tmp.name) / "drafts.db")
+        self.key = Ed25519PrivateKey.generate()
+        public = Path(self.tmp.name) / "approval.pub"
+        public.write_text(self.key.public_key().public_bytes_raw().hex())
+        self.cfg = {**CFG, "approval_scope": "account-entry", "approval_key_path": str(public)}
+        self.tools = app.build_tools(self.cfg, Path(self.tmp.name) / "drafts.db")
+
+    def approval(self, draft, *, request=None, issued=None, key=None):
+        issued = int(time.time()) if issued is None else issued
+        request = draft["approval_request"] if request is None else request
+        signature = (key or self.key).sign(signing_bytes(request, issued))
+        return f"{issued}." + base64.urlsafe_b64encode(signature).decode().rstrip("=")
+
+    def test_denies_legacy_expired_wrong_key_or_modified_message(self):
+        draft = self.tools["create_draft"](["a@example.org"], "Subject", "Body")
+        request = draft["approval_request"]
+        tests = ["SEND", "", self.approval(draft, issued=int(time.time()) - 301),
+                 self.approval(draft, issued=int(time.time()) + 15),
+                 self.approval(draft, key=Ed25519PrivateKey.generate()),
+                 self.approval(draft, request={**request, "account": "other"}),
+                 self.approval(draft, request={**request, "draft_id": "other"}),
+                 self.approval(draft, request={**request, "message": {**request["message"], "bcc": ["b@example.org"]}})]
+        with patch.object(app, "smtp_connection") as smtp:
+            for token in tests:
+                with self.assertRaises(ValueError):
+                    self.tools["send_draft"](draft["draft_id"], token)
+            smtp.assert_not_called()
+
+    def test_missing_approval_key_fails_closed_even_when_sending_enabled(self):
+        draft = self.tools["create_draft"](["a@example.org"], "Subject", "Body")
+        Path(self.cfg["approval_key_path"]).unlink()
+        with patch.object(app, "smtp_connection") as smtp:
+            with self.assertRaises(ValueError):
+                self.tools["send_draft"](draft["draft_id"], self.approval(draft))
+            smtp.assert_not_called()
+
+    def test_two_concurrent_approved_calls_make_only_one_smtp_attempt(self):
+        from concurrent.futures import ThreadPoolExecutor
+        draft = self.tools["create_draft"](["a@example.org"], "Subject", "Body")
+        token = self.approval(draft)
+        with patch.object(app, "smtp_connection") as smtp, patch.object(app, "mailbox"):
+            smtp.return_value.__enter__.return_value.send_message.return_value = {}
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                calls = [pool.submit(self.tools["send_draft"], draft["draft_id"], token)
+                         for _ in range(2)]
+                statuses = [call.result()["status"] for call in calls]
+            self.assertIn("sent", statuses)
+            smtp.assert_called_once()
 
     def test_header_injection_rejected(self):
         for address in ["ok@example.org\r\nBcc: other@example.org", "a@example.org,b@example.org"]:
@@ -60,8 +114,8 @@ class MailTests(unittest.TestCase):
                 return {}
             smtp.send_message.side_effect = deliver
             imap.return_value.__enter__.return_value.append.return_value = ("OK", [])
-            result = self.tools["send_draft"](draft["draft_id"], "SEND")
-            again = self.tools["send_draft"](draft["draft_id"], "SEND")
+            result = self.tools["send_draft"](draft["draft_id"], self.approval(draft))
+            again = self.tools["send_draft"](draft["draft_id"], self.approval(draft))
             self.assertEqual(result["status"], "sent")
             self.assertTrue(result["sent_copy"])
             self.assertEqual(again["status"], "sent")
@@ -75,8 +129,8 @@ class MailTests(unittest.TestCase):
         with patch.object(app.smtplib, "SMTP_SSL") as factory:
             smtp = factory.return_value.__enter__.return_value
             smtp.send_message.side_effect = OSError("connection lost after DATA")
-            self.assertEqual(self.tools["send_draft"](draft["draft_id"], "SEND")["status"], "unknown")
-            self.tools["send_draft"](draft["draft_id"], "SEND")
+            self.assertEqual(self.tools["send_draft"](draft["draft_id"], self.approval(draft))["status"], "unknown")
+            self.tools["send_draft"](draft["draft_id"], self.approval(draft))
             smtp.send_message.assert_called_once()
 
     def test_failed_sent_copy_does_not_resend(self):
@@ -84,10 +138,10 @@ class MailTests(unittest.TestCase):
         with patch.object(app.smtplib, "SMTP_SSL") as factory, patch.object(app, "mailbox", side_effect=OSError):
             smtp = factory.return_value.__enter__.return_value
             smtp.send_message.return_value = {}
-            result = self.tools["send_draft"](draft["draft_id"], "SEND")
+            result = self.tools["send_draft"](draft["draft_id"], self.approval(draft))
             self.assertEqual(result["status"], "sent")
             self.assertFalse(result["sent_copy"])
-            self.tools["send_draft"](draft["draft_id"], "SEND")
+            self.tools["send_draft"](draft["draft_id"], self.approval(draft))
             smtp.send_message.assert_called_once()
 
     def test_partial_delivery(self):
@@ -95,7 +149,7 @@ class MailTests(unittest.TestCase):
         with patch.object(app.smtplib, "SMTP_SSL") as factory, patch.object(app, "mailbox") as imap:
             factory.return_value.__enter__.return_value.send_message.return_value = {"b@example.org": (550, b"refused")}
             imap.return_value.__enter__.return_value.append.return_value = ("OK", [])
-            result = self.tools["send_draft"](draft["draft_id"], "SEND")
+            result = self.tools["send_draft"](draft["draft_id"], self.approval(draft))
             self.assertEqual(result["status"], "partial")
             self.assertEqual(result["refused_recipients"], ["b@example.org"])
 
@@ -128,8 +182,8 @@ class MailTests(unittest.TestCase):
     def test_draft_claim_survives_restart(self):
         path = Path(self.tmp.name) / "persistent.db"
         draft = app.Drafts(path).create({"body": "test"})
-        app.Drafts(path).claim(draft["draft_id"])
-        payload, state = app.Drafts(path).claim(draft["draft_id"])
+        app.Drafts(path).claim(draft["draft_id"], lambda payload: True)
+        payload, state = app.Drafts(path).claim(draft["draft_id"], lambda payload: True)
         self.assertIsNone(payload)
         self.assertEqual(state["status"], "sending")
 

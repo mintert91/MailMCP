@@ -5,6 +5,7 @@ Mail MCP is an independent integration licensed under Apache-2.0.
 | Component | License | Relationship |
 | --- | --- | --- |
 | [Home Assistant Core](https://github.com/home-assistant/core/blob/dev/LICENSE.md) | Apache-2.0 | Host application and native MCP API |
+| [cryptography](https://github.com/pyca/cryptography/blob/main/LICENSE) | Apache-2.0 OR BSD-3-Clause | Home Assistant environment dependency; Ed25519 verification and standalone reviewer |
 | [Python](https://docs.python.org/3/license.html) | PSF license and applicable bundled notices | Standard library, including IMAP, SMTP, TLS and SQLite interfaces |
 | [Probatio](https://probatio.frenck.dev/project/license/) | MIT | Schema validation supplied by the host |
 | [Voluptuous](https://github.com/alecthomas/voluptuous) | BSD-3-Clause | Optional fallback schema validation supplied by the host |

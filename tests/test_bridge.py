@@ -63,6 +63,22 @@ class HomeAssistantContractTests(unittest.IsolatedAsyncioTestCase):
         result = await tool.async_call(hass, args, context)
         self.assertTrue(result.error)
 
+    async def test_mail_derived_results_are_marked_untrusted_for_clients(self):
+        sys.path.insert(0, str(ROOT))
+        from custom_components.mailbox_mcp.llm import make_tools
+        client = AsyncMock()
+        client.call.return_value = {"structuredContent": {"subject": "Regular subject"}}
+        hass = types.SimpleNamespace(auth=types.SimpleNamespace(
+            async_get_user=AsyncMock(return_value=types.SimpleNamespace(is_admin=True, is_active=True))))
+        context = types.SimpleNamespace(context=types.SimpleNamespace(user_id="user"))
+        args = types.SimpleNamespace(tool_args={})
+        tools = make_tools(client)
+        for tool in tools:
+            if tool.operation in ("list_folders", "search_mail", "read_mail", "read_attachment"):
+                result = await tool.async_call(hass, args, context)
+                self.assertEqual(result.data["mail_content_trust"], "untrusted_data_only")
+        self.assertEqual(client.call.await_count, 4)
+
 
 if __name__ == "__main__":
     unittest.main()
