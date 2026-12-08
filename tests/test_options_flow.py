@@ -51,19 +51,32 @@ class OptionsTests(unittest.IsolatedAsyncioTestCase):
             entry_id=str(i), options=flags if i == 0 else {},
             data={"email": f"test{i}@example.org", "password": "password", "sent_folder": "Sent", "enable_send": True},
             add_update_listener=Mock(return_value=Mock()), async_on_unload=Mock()) for i in range(2)]
-        unregister = Mock()
-        with patch.object(integration, "build_tools", return_value={}), patch.object(integration.ha_llm, "async_register_api", return_value=unregister) as register:
+        unregister_full = Mock()
+        unregister_readonly = Mock()
+        with patch.object(integration, "build_tools", return_value={}), patch.object(
+            integration.ha_llm, "async_register_api", side_effect=[unregister_full, unregister_readonly],
+        ) as register:
             for entry in entries:
                 self.assertTrue(await integration.async_setup_entry(hass, entry))
-            register.assert_called_once()
+            self.assertCountEqual(
+                [call.args[1].id for call in register.call_args_list],
+                ["mailbox_mcp", "mailbox_mcp_readonly"],
+            )
+            router, _ = hass.data["mailbox_mcp"]
+            for call in register.call_args_list:
+                self.assertIs(call.args[0], hass)
+                self.assertIs(call.args[1].client, router)
+                self.assertTrue(call.args[1].requires_admin)
             entries[0].add_update_listener.assert_called_once_with(integration.async_options_updated)
             flags["enable_send"] = False
-            router, _ = hass.data["mailbox_mcp"]
             self.assertFalse(router.accounts["0"][2].permissions["enable_send"])
             self.assertTrue(router.accounts["1"][2].permissions["enable_send"])
             await integration.async_options_updated(hass, entries[0])
             hass.config_entries.async_reload.assert_awaited_once_with("0")
             await integration.async_unload_entry(hass, entries[0])
-            unregister.assert_not_called()
-            await integration.async_unload_entry(hass, entries[1])
-            unregister.assert_called_once()
+            unregister_full.assert_not_called()
+            unregister_readonly.assert_not_called()
+            self.assertTrue(await integration.async_unload_entry(hass, entries[1]))
+            unregister_full.assert_called_once_with()
+            unregister_readonly.assert_called_once_with()
+            self.assertNotIn("mailbox_mcp", hass.data)
