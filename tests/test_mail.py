@@ -89,6 +89,44 @@ class MailTests(unittest.TestCase):
             self.assertIn("sent", statuses)
             smtp.assert_called_once()
 
+    def test_all_imap_mutations_require_exact_one_time_approval(self):
+        self.cfg.update(enable_move=True, enable_trash=True, enable_mark_read=True, trash_folder="Trash")
+        common = {"uid": "7", "uidvalidity": "123", "folder": "INBOX"}
+        scenarios = [("move_mail", {"destination": "Archive"}, "MOVE"),
+                     ("trash_mail", {}, "MOVE"), ("mark_mail_read", {"read": True}, "store")]
+        for operation, extra, command in scenarios:
+            with self.subTest(operation=operation), patch.object(app, "mailbox") as imap:
+                tool = self.tools[operation]
+                params = {**common, **extra}
+                review = tool(**params)
+                self.assertEqual(review["status"], "approval_required")
+                imap.assert_not_called()
+                token = self.approval(review)
+                kwargs = {"approval_id": review["approval_id"], "confirmation": token}
+                with self.assertRaises(ValueError):
+                    tool(**{**params, "uid": "8"}, **kwargs)
+                with self.assertRaises(ValueError):
+                    tool(**params, **{**kwargs, "confirmation": "SEND"})
+                if operation == "trash_mail":
+                    self.cfg["trash_folder"] = "Changed"
+                    with self.assertRaises(ValueError):
+                        tool(**params, **kwargs)
+                    self.cfg["trash_folder"] = "Trash"
+                imap.assert_not_called()
+                client = imap.return_value.__enter__.return_value
+                client.response.return_value = ("UIDVALIDITY", [b"123"])
+                client.capability.return_value = ("OK", [b"MOVE"])
+                def exchange(name, *args):
+                    if name == "search":
+                        return "OK", [b"7"]
+                    if name == "fetch":
+                        return "OK", [b"1 (UID 7 FLAGS (\\Seen))"]
+                    return "OK", []
+                client.uid.side_effect = exchange
+                self.assertIn(tool(**params, **kwargs)["status"], ("moved", "updated"))
+                self.assertEqual(tool(**params, **kwargs)["status"], "approval_already_used")
+                self.assertEqual(sum(call.args[0] == command for call in client.uid.call_args_list), 1)
+
     def test_header_injection_rejected(self):
         for address in ["ok@example.org\r\nBcc: other@example.org", "a@example.org,b@example.org"]:
             with self.assertRaises(ValueError):

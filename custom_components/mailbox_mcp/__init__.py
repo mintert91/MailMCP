@@ -19,7 +19,21 @@ async def async_setup_entry(hass, entry):
         router = AccountRouter()
         api = MailboxAPI(hass=hass, id=DOMAIN, name="Mail MCP", requires_admin=True)
         api.client = router
-        hass.data[DOMAIN] = (router, ha_llm.async_register_api(hass, api))
+        readonly_api = MailboxAPI(
+            hass=hass, id=f"{DOMAIN}_readonly", name="Mail MCP (read only)", requires_admin=True)
+        readonly_api.client = router
+        unregister_full = ha_llm.async_register_api(hass, api)
+        try:
+            unregister_readonly = ha_llm.async_register_api(hass, readonly_api)
+        except Exception:
+            unregister_full()
+            raise
+
+        def unregister():
+            unregister_readonly()
+            unregister_full()
+
+        hass.data[DOMAIN] = (router, unregister)
     router, _ = hass.data[DOMAIN]
     router.accounts[entry.entry_id] = (cfg["email"], cfg["enable_send"], MailboxClient(hass, tools, current_permissions))
     entry.async_on_unload(entry.add_update_listener(async_options_updated))

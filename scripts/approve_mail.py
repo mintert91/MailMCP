@@ -29,15 +29,26 @@ def main():
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         parser.error("Approval requires an interactive terminal")
     request = json.loads(args.request.read_text(encoding="utf-8"))
-    if (not isinstance(request, dict) or set(request) != {"purpose", "account", "draft_id", "message"}
-            or request["purpose"] != "mailbox_mcp/send_draft/v1"
-            or not isinstance(request["message"], dict)
-            or set(request["message"]) != {"from", "to", "cc", "bcc", "subject", "body"}):
+    if not isinstance(request, dict):
+        parser.error("Invalid MailMCP approval request")
+    if request.get("purpose") == "mailbox_mcp/send_draft/v1":
+        valid = (set(request) == {"purpose", "account", "draft_id", "message"}
+                 and isinstance(request["message"], dict)
+                 and set(request["message"]) == {"from", "to", "cc", "bcc", "subject", "body"})
+    elif request.get("purpose") == "mailbox_mcp/imap_action/v1":
+        valid = (set(request) == {"purpose", "account", "approval_id", "action", "arguments"}
+                 and request["action"] in ("move_mail", "trash_mail", "mark_mail_read")
+                 and isinstance(request["arguments"], dict)
+                 and set(request["arguments"]) == {"uid", "uidvalidity", "folder",
+                    "read" if request["action"] == "mark_mail_read" else "destination"})
+    else:
+        valid = False
+    if not valid:
         parser.error("Invalid MailMCP approval request")
     # JSON escapes control characters, bidi overrides and terminal escapes instead
     # of hiding or rendering them. It prints every value, including Bcc.
     print(json.dumps(request, ensure_ascii=True, indent=2), file=sys.stderr)
-    print("Type APPROVE to authorize exactly the message shown above: ", end="", file=sys.stderr, flush=True)
+    print("Type APPROVE to authorize exactly the operation shown above: ", end="", file=sys.stderr, flush=True)
     if input() != "APPROVE":
         parser.exit(1, "Not approved.\n")
     private = Ed25519PrivateKey.from_private_bytes(args.key.read_bytes())
