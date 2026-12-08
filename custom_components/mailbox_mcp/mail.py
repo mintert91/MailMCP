@@ -10,7 +10,7 @@ import smtplib
 import sqlite3
 import ssl
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime
 from email import policy
 from email.message import EmailMessage
@@ -72,6 +72,65 @@ def mailbox(cfg, folder=None, *, readonly=True):
             client.logout()
         except (OSError, imaplib.IMAP4.error):
             pass
+
+
+@contextmanager
+def search_mailboxes(cfg, *, reuse):
+    """Reuse only within a read-only request; Unicode may need a fresh session."""
+    with ExitStack() as stack:
+        client = None
+
+        @contextmanager
+        def open_folder(folder=None):
+            nonlocal client
+            if not reuse:
+                with mailbox(cfg, folder) as fresh:
+                    yield fresh
+                return
+
+            existing = client is not None
+            try:
+                if client is None:
+                    client = stack.enter_context(mailbox(cfg))
+                if folder is not None:
+                    try:
+                        checked(client.select(quoted(folder), readonly=True))
+                    except (OSError, imaplib.IMAP4.abort):
+                        if not existing:
+                            raise
+                        stack.close()
+                        client = None
+                        client = stack.enter_context(mailbox(cfg))
+                        checked(client.select(quoted(folder), readonly=True))
+                yield client
+            except (OSError, imaplib.IMAP4.abort):
+                stack.close()
+                client = None
+                raise
+
+        yield open_folder
+
+
+SEARCH_HEADERS = "BODY.PEEK[HEADER.FIELDS (SUBJECT FROM TO CC DATE MESSAGE-ID)]"
+FETCH_UID = re.compile(rb"(?:^|[ (])UID ([0-9]+)(?=[ )]|$)", re.IGNORECASE)
+
+
+def search_page_headers(client, page):
+    """Fetch page headers in one command, using UID rather than response order."""
+    headers = {}
+    if len(page) > 1:
+        try:
+            rows = checked(client.uid("fetch", b",".join(page), f"(UID {SEARCH_HEADERS})"))
+        except (OSError, imaplib.IMAP4.error, ValueError):
+            rows = []
+        requested = set(page)
+        for row in rows:
+            if not isinstance(row, tuple) or not isinstance(row[1], bytes):
+                continue
+            match = FETCH_UID.search(row[0])
+            if match and match[1] in requested:
+                headers[match[1]] = row[1]
+    return headers
 
 
 @contextmanager
@@ -279,102 +338,107 @@ def build_tools(cfg, draft_path):
             criteria.append("SEEN")
         unicode_search = any(not token.isascii() for token in criteria)
         failures = []
-        if all_folders:
-            with mailbox(cfg) as client:
-                selected = []
-                for row in checked(client.list()):
-                    if row is None:
-                        continue
-                    parsed = parse_list_folder(row)
-                    if parsed is None:
-                        failures.append({"folder": None, "error": "Unsupported LIST response; select folders explicitly"})
-                    elif b"\\NOSELECT" not in parsed[0] and b"\\NONEXISTENT" not in parsed[0]:
-                        selected.append(parsed[1])
-                selected = sorted(set(selected))
-        else:
-            selected = folders if folders is not None else [folder]
-        if not isinstance(selected, list) or (not selected and not all_folders):
-            raise SearchError("Specify at least one folder")
-        if any(not isinstance(name, str) or not name or not name.isascii()
-               or any(c in name for c in "\r\n\x00") for name in selected):
-            raise SearchError("Use raw ASCII/modified UTF-7 server folder names")
-        selected = list(dict.fromkeys("INBOX" if name.upper() == "INBOX" else name for name in selected))
-        if len(selected) > 50:
-            raise SearchError("At most 50 folders per search; select a subset")
-        messages = []
-        total = 0
-        consumed = 0
-        for name in selected:
-            try:
-                # UTF8=ACCEPT must be enabled before selecting a mailbox.
-                with mailbox(cfg, None if unicode_search else name) as client:
-                    charset = None
-                    search_args = criteria or ["ALL"]
-                    if unicode_search:
-                        caps = b" ".join(checked(client.capability())).upper().split()
-                        if b"UTF8=ACCEPT" in caps and b"ENABLE" in caps and "&" not in name:
-                            checked(client.enable("UTF8=ACCEPT"))
-                        elif b"IMAP4REV2" not in caps:
-                            charset = "UTF-8"
-                        checked(client.select(quoted(name), readonly=True))
-                        if charset is None:
-                            search_args = [token.encode("utf-8") for token in search_args]
-                    validity = client.response("UIDVALIDITY")[1][0].decode()
-                    try:
-                        # IMAP4rev1 permits UTF-8 in literals, not quoted strings.
-                        # imaplib supports one final literal per command. Intersect
-                        # each Unicode criterion with the same ASCII criteria.
-                        if charset:
-                            ascii_args = []
-                            unicode_terms = []
-                            i = 0
-                            while i < len(criteria):
-                                token = criteria[i]
-                                if token in ("TEXT", "FROM", "SUBJECT", "TO", "CC", "SINCE", "BEFORE"):
-                                    value = criteria[i + 1]
-                                    if value.isascii():
-                                        ascii_args.extend((token, value))
-                                    else:
-                                        unicode_terms.append((token, re.sub(r'\\(.)', r'\1', value[1:-1]).encode("utf-8")))
-                                    i += 2
-                                else:
-                                    ascii_args.append(token)
-                                    i += 1
-                            matches = None
-                            for field, literal in unicode_terms:
-                                client.literal = literal
-                                rows = checked(client.uid("search", "CHARSET", "UTF-8", *ascii_args, field))
-                                current = set((rows[0] or b"").split())
-                                matches = current if matches is None else matches & current
-                            rows = [b" ".join(matches or set())]
-                        else:
-                            rows = checked(client.uid("search", *search_args))
-                    except (imaplib.IMAP4.error, ValueError):
+        with search_mailboxes(cfg, reuse=not unicode_search) as open_folder:
+            if all_folders:
+                with open_folder() as client:
+                    selected = []
+                    for row in checked(client.list()):
+                        if row is None:
+                            continue
+                        parsed = parse_list_folder(row)
+                        if parsed is None:
+                            failures.append({"folder": None, "error": "Unsupported LIST response; select folders explicitly"})
+                        elif b"\\NOSELECT" not in parsed[0] and b"\\NONEXISTENT" not in parsed[0]:
+                            selected.append(parsed[1])
+                    selected = sorted(set(selected))
+            else:
+                selected = folders if folders is not None else [folder]
+            if not isinstance(selected, list) or (not selected and not all_folders):
+                raise SearchError("Specify at least one folder")
+            if any(not isinstance(name, str) or not name or not name.isascii()
+                   or any(c in name for c in "\r\n\x00") for name in selected):
+                raise SearchError("Use raw ASCII/modified UTF-7 server folder names")
+            selected = list(dict.fromkeys("INBOX" if name.upper() == "INBOX" else name for name in selected))
+            if len(selected) > 50:
+                raise SearchError("At most 50 folders per search; select a subset")
+            messages = []
+            total = 0
+            consumed = 0
+            for name in selected:
+                try:
+                    # UTF8=ACCEPT must be enabled before selecting a mailbox.
+                    with open_folder(None if unicode_search else name) as client:
+                        charset = None
+                        search_args = criteria or ["ALL"]
                         if unicode_search:
-                            raise SearchError("Server rejected UTF-8 search; use ASCII filters or a UTF-8 capable server") from None
-                        raise
-                    ids = sorted(set((rows[0] or b"").split()), key=int, reverse=True)
-                    start = max(0, offset - total)
-                    total += len(ids)
-                    page = ids[start:start + limit - consumed]
-                    consumed += len(page)
-                    for uid in page:
+                            caps = b" ".join(checked(client.capability())).upper().split()
+                            if b"UTF8=ACCEPT" in caps and b"ENABLE" in caps and "&" not in name:
+                                checked(client.enable("UTF8=ACCEPT"))
+                            elif b"IMAP4REV2" not in caps:
+                                charset = "UTF-8"
+                            checked(client.select(quoted(name), readonly=True))
+                            if charset is None:
+                                search_args = [token.encode("utf-8") for token in search_args]
+                        validity = client.response("UIDVALIDITY")[1][0].decode()
                         try:
-                            data = checked(client.uid("fetch", uid, "(BODY.PEEK[HEADER.FIELDS (SUBJECT FROM TO CC DATE MESSAGE-ID)])"))
-                            header = next((item[1] for item in data if isinstance(item, tuple)), None)
-                            if header is None:
-                                raise ValueError("Missing header")
-                            messages.append(parse_message(header, uid.decode(), validity, name))
-                        except (OSError, imaplib.IMAP4.error, ValueError):
-                            failures.append({"folder": name, "uid": uid.decode(), "error": "Message header unavailable"})
-            except SearchError as err:
-                failures.append({"folder": name, "error": str(err)})
-            except (OSError, imaplib.IMAP4.error, ValueError, IndexError, TypeError, AttributeError):
-                failures.append({"folder": name, "error": "Folder unavailable or search failed"})
-        next_offset = offset + consumed if offset + consumed < total else None
-        return {"total": total, "messages": messages, "offset": offset,
-                "next_offset": next_offset, "partial": bool(failures), "errors": failures,
-                "ordering": "folder order, descending UID within each folder"}
+                            # IMAP4rev1 permits UTF-8 in literals, not quoted strings.
+                            # imaplib supports one final literal per command. Intersect
+                            # each Unicode criterion with the same ASCII criteria.
+                            if charset:
+                                ascii_args = []
+                                unicode_terms = []
+                                i = 0
+                                while i < len(criteria):
+                                    token = criteria[i]
+                                    if token in ("TEXT", "FROM", "SUBJECT", "TO", "CC", "SINCE", "BEFORE"):
+                                        value = criteria[i + 1]
+                                        if value.isascii():
+                                            ascii_args.extend((token, value))
+                                        else:
+                                            unicode_terms.append((token, re.sub(r'\\(.)', r'\1', value[1:-1]).encode("utf-8")))
+                                        i += 2
+                                    else:
+                                        ascii_args.append(token)
+                                        i += 1
+                                matches = None
+                                for field, literal in unicode_terms:
+                                    client.literal = literal
+                                    rows = checked(client.uid("search", "CHARSET", "UTF-8", *ascii_args, field))
+                                    current = set((rows[0] or b"").split())
+                                    matches = current if matches is None else matches & current
+                                rows = [b" ".join(matches or set())]
+                            else:
+                                rows = checked(client.uid("search", *search_args))
+                        except (imaplib.IMAP4.error, ValueError):
+                            if unicode_search:
+                                raise SearchError("Server rejected UTF-8 search; use ASCII filters or a UTF-8 capable server") from None
+                            raise
+                        ids = sorted(set((rows[0] or b"").split()), key=int, reverse=True)
+                        start = max(0, offset - total)
+                        total += len(ids)
+                        page = ids[start:start + limit - consumed]
+                        consumed += len(page)
+                        headers = search_page_headers(client, page)
+                        for uid in page:
+                            try:
+                                header = headers.get(uid)
+                                if header is None:
+                                    data = checked(client.uid("fetch", uid, f"({SEARCH_HEADERS})"))
+                                    header = next((item[1] for item in data if isinstance(item, tuple)), None)
+                                if header is None:
+                                    raise ValueError("Missing header")
+                                messages.append(parse_message(header, uid.decode(), validity, name))
+                            except (OSError, imaplib.IMAP4.error, ValueError):
+                                failures.append({"folder": name, "uid": uid.decode(), "error": "Message header unavailable"})
+                except SearchError as err:
+                    failures.append({"folder": name, "error": str(err)})
+                except (OSError, imaplib.IMAP4.error, ValueError, IndexError, TypeError, AttributeError):
+                    failures.append({"folder": name, "error": "Folder unavailable or search failed"})
+            next_offset = offset + consumed if offset + consumed < total else None
+            return {"total": total, "messages": messages, "offset": offset,
+                    "next_offset": next_offset, "partial": bool(failures), "errors": failures,
+                    "ordering": "folder order, descending UID within each folder"}
+
 
     def fetch_message(uid, uidvalidity, folder):
         for value in (uid, uidvalidity):

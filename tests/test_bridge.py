@@ -53,6 +53,39 @@ class HomeAssistantContractTests(unittest.IsolatedAsyncioTestCase):
                          {"list_accounts", "list_folders", "search_mail", "read_mail", "read_attachment"})
         self.assertTrue(all(tool.annotations.read_only for tool in instance.tools))
 
+    async def test_complete_api_catalog_and_new_action_dispatch(self):
+        from custom_components.mailbox_mcp.llm import MailboxAPI
+        client = AsyncMock()
+        client.call.return_value = {"structuredContent": {"status": "ok"}}
+        api = MailboxAPI(hass=object(), id="mailbox_mcp", name="Mail MCP", requires_admin=True)
+        api.client = client
+        instance = await api.async_get_api_instance(object())
+        tools = {tool.operation: tool for tool in instance.tools}
+        self.assertEqual(set(tools), {"list_accounts", "list_folders", "search_mail",
+            "read_mail", "create_draft", "send_draft", "move_mail", "trash_mail",
+            "mark_mail_read", "read_attachment"})
+        hass = types.SimpleNamespace(auth=types.SimpleNamespace(
+            async_get_user=AsyncMock(return_value=types.SimpleNamespace(is_admin=True, is_active=True))))
+        context = types.SimpleNamespace(context=types.SimpleNamespace(user_id="admin"))
+        common = {"account_id": "account", "folder": "INBOX", "uid": "7", "uidvalidity": "123"}
+        cases = {
+            "mark_mail_read": {**common, "read": True},
+            "move_mail": {**common, "destination": "Archive"},
+            "trash_mail": common,
+            "read_attachment": {**common, "part_id": "2"},
+            "search_mail": {"account_id": "account", "text": "Grüße",
+                "before": "2026-12-01", "since": "2026-01-01",
+                "recipient": "to@example.org", "cc": "cc@example.org",
+                "read_state": "unread", "folders": ["INBOX", "Archive"], "offset": 20},
+        }
+        for operation, arguments in cases.items():
+            with self.subTest(operation=operation):
+                tool = tools[operation]
+                validated = tool.parameters(arguments)
+                await tool.async_call(hass, types.SimpleNamespace(tool_args=validated), context)
+                client.call.assert_awaited_with(operation, validated)
+                self.assertEqual(tool.name, "mailbox_mcp__" + operation)
+
     async def test_admin_guard_and_error_propagation(self):
         sys.path.insert(0, str(ROOT))
         from custom_components.mailbox_mcp.llm import make_tools

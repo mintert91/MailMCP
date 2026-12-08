@@ -210,3 +210,32 @@ changes or folder failures can shift offsets. Inspect `partial` and `errors`
 before relying on totals or continuing a partial search. Every MCP result
 message includes account_id, folder, UID and UIDVALIDITY. Search never marks
 mail read, and does not search attachment contents.
+
+### Missing tools after an update
+
+Account permissions and client tool discovery are separate. A true permission in
+`list_accounts` means the server allows the action for that account; it does not
+prove the client has imported that action's schema.
+
+After updating to 0.5.0 or later, restart Home Assistant and check the installed
+integration version. Verify the configured endpoint is the intended Mail MCP
+endpoint. Its MCP `tools/list` response should include these ten names, prefixed
+with `mailbox_mcp__`:
+
+- `list_accounts`, `list_folders`, `search_mail`, `read_mail`
+- `create_draft`, `send_draft`
+- `mark_mail_read`, `move_mail`, `trash_mail`, `read_attachment`
+
+If the server returns all ten but a client exposes only the original six,
+refresh or re-import the tools in that client/plugin's configuration. Reconnect
+and start a new conversation after refreshing. Depending on the client, simply
+reauthenticating may not rebuild its tool definitions. Check the actual tool
+list after each step; this repository cannot invalidate a client's cached
+catalog or a separately published plugin's static schemas.
+
+Also refresh the `search_mail` schema: newer filters such as `before`,
+`recipient`, `cc`, `read_state`, `folders`, `all_folders` and `offset`
+will otherwise be unavailable. A missing catalog entry differs from a
+server-side permission-denied error. Keep per-account permissions enabled only
+for intended actions. If the endpoint itself still lists six tools, investigate
+the installed version/restart and endpoint selection before changing the client.
